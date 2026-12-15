@@ -264,10 +264,13 @@ func (s *server) backorderedSKUs(ctx context.Context, lines []swag.Shipped) map[
 }
 
 // skuStock is one SKU's warehouse stock, for the shop's item list. InStock is
-// what's left once open requests ship.
+// what's left once open requests ship. UnitCost is what Hack Club pays per
+// unit (the warehouse's unit_cost; a sized item's own SKU, its cheapest size),
+// for the per-line prices at checkout; empty when unpriced.
 type skuStock struct {
-	InStock int `json:"in_stock"`
-	Inbound int `json:"inbound"`
+	InStock  int    `json:"in_stock"`
+	Inbound  int    `json:"inbound"`
+	UnitCost string `json:"unit_cost,omitempty"`
 }
 
 // catalogStock is the stock of every listed item's SKU and size SKUs, less what
@@ -293,16 +296,16 @@ func (s *server) catalogStock(ctx context.Context, items []swag.Item) map[string
 			totalHeld := 0
 			for _, v := range it.Variants {
 				st := theseus.ExactStockFor(skus, v.SKU)
-				out[v.SKU] = skuStock{st.InStock - held[v.SKU], st.Inbound}
+				out[v.SKU] = skuStock{st.InStock - held[v.SKU], st.Inbound, st.MinCost}
 				totalHeld += held[v.SKU]
 			}
 			if !slices.Contains(vskus, it.SKU) {
 				st := theseus.ExactStockFor(skus, vskus...)
-				out[it.SKU] = skuStock{st.InStock - totalHeld, st.Inbound}
+				out[it.SKU] = skuStock{st.InStock - totalHeld, st.Inbound, st.MinCost}
 			}
 		} else {
 			st := theseus.StockFor(skus, it.SKU)
-			out[it.SKU] = skuStock{st.InStock - held[it.SKU], st.Inbound}
+			out[it.SKU] = skuStock{st.InStock - held[it.SKU], st.Inbound, st.MinCost}
 		}
 	}
 	return out

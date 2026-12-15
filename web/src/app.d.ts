@@ -8,6 +8,7 @@ declare global {
 		// interface PageData {}
 		interface PageState {
 			payError?: string; // why the card on the request form didn't go through
+			checkout?: boolean; // the request form's checkout page (/#request), over the shop
 		}
 		// interface Platform {}
 	}

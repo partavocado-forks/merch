@@ -92,21 +92,6 @@ export type Costs = {
 // null when it can't ship that way (over 3 lb abroad).
 export type CostSides = { us: Costs | null; international: Costs | null };
 
-// The cost table's rows, [label, amount], for where the request ships: the US, or abroad.
-export function costRows(c: CostSides, intl: boolean): [string, string][] {
-	const x = intl ? c.international : c.us;
-	const items = (x: Costs) => usd(x.items_cents) + (x.unpriced_skus.length ? ` + ${x.unpriced_skus.length} unpriced` : '');
-	const postage = (x: Costs) => (x.postage_cents ? usd(x.postage_cents) : 'no history');
-	// A total missing an item's cost or the postage is a floor.
-	const total = (x: Costs) => formatCents(x.total_cents) + (x.unpriced_skus.length || !x.postage_cents ? '+' : '') + ' USD';
-	return [
-		['Items', x ? items(x) : '—'],
-		['Labor + packing', x ? usd(x.labor_cents + x.packing_cents) : '—'],
-		['Postage (estimated)', x ? postage(x) : '—'],
-		['Total', x ? total(x) : 'over 3 lb']
-	];
-}
-
 // One request's costs, for admins reviewing it: [label, amount]. A total
 // missing an item's cost or the postage is a floor.
 export function costBreakdown(x: Costs): [string, string][] {
@@ -137,11 +122,6 @@ export function worthText(x: Costs | null): string {
 	return n === 1
 		? 'If you get 1 teen to join Hack Club and ship a weighted project, then this is worth it!'
 		: `If you get ${n} teens to join Hack Club and each ship a weighted project, then this is worth it!`;
-}
-
-// What the requester pays: nothing in the US, the shipping fee abroad.
-export function costToYou(intl: boolean, feeCents: number): string {
-	return intl && feeCents > 0 ? `${usd(feeCents)} for shipping` : '$0 USD';
 }
 
 // usd spells out the currency, since people outside the US see these too.

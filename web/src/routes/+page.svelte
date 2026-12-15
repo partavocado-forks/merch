@@ -1,26 +1,26 @@
 <script lang="ts">
 	import { onMount, tick } from 'svelte';
 	import { MediaQuery } from 'svelte/reactivity';
-	import { goto } from '$app/navigation';
+	import { goto, pushState, replaceState } from '$app/navigation';
+	import { page } from '$app/state';
 	import { api, ApiError, formatCents, isInternational } from '$lib/api';
 	import { addressComplete, addressSummary, blankAddress, prefillAddress } from '$lib/address';
 	import AddressLine1 from '$lib/AddressLine1.svelte';
 	import { backorderNote, shortNote, soldOut } from '$lib/backorder';
 	import { applyPlace } from '$lib/addressSearch';
 	import { bag, setCart, setNeed, setPurpose, setSizes } from '$lib/bag.svelte';
-	import { cartLines, emptyCart, setQuantity, setSizeQuantity, sizesSummary, stickerNudge, totalQuantity } from '$lib/cart';
+	import { cartLines, emptyCart, setQuantity, setSizeQuantity, sizeLabel, sizesSummary, stickerNudge, totalQuantity } from '$lib/cart';
+	import { lineCosts, lockedItems, orderSummary, priceText, stepQuantity } from '$lib/shop';
 	import { feeTooltip, galleryRows, roughFee } from '$lib/gallery';
-	import { pickedLines } from '$lib/haul';
 	import { clearDraft, readDraft, resumeAddress, resumeStep, saveDraft, VERIFY_EMAIL_URL, verifyEmailProps } from '$lib/draft';
-	import { cardSides, itemPath, previewCount, showsAmountIn3D, thumbnail, tilePreview } from '$lib/items';
+	import { itemPath, thumbnail } from '$lib/items';
 	import { blankClassroom, forGroups, needsReason, printing, PURPOSES, STAFF_NEEDS } from '$lib/purpose';
 	import PrintRequest from '$lib/PrintRequest.svelte';
 	import { sectionize, tileFact } from '$lib/sections';
 	import { session } from '$lib/session.svelte';
 	import { payShipping, type CardForm } from '$lib/payment';
 	import CardField from '$lib/CardField.svelte';
-	import { arrivalText, costRows, summaryText, costToYou, usd, worthText, type CostSides, type Packing, type ShippingEstimate, type ShippingSummary } from '$lib/shipping';
-	import SizeSteppers from '$lib/SizeSteppers.svelte';
+	import { arrivalText, summaryText, usd, worthText, type CostSides, type Packing, type ShippingEstimate, type ShippingSummary } from '$lib/shipping';
 	import {
 		chainBackorderNote,
 		chainBreakdownText,
@@ -35,8 +35,6 @@
 		switchPurposeCart
 	} from '$lib/fallback';
 	import Haul3D from '$lib/Haul3D.svelte';
-	import QuantityPicker from '$lib/QuantityPicker.svelte';
-	import Tile3D from '$lib/Tile3D.svelte';
 	import { blockerMessage, problemItemId, submitBlockedProps, submitBlockers, type SubmitBlocker } from '$lib/submit';
 	import { thumb } from '$lib/thumb';
 	import { track } from '$lib/track';
@@ -86,11 +84,8 @@
 			setSizes(normalized.sizes);
 			setCart(normalized.cart);
 			if (await resume()) return;
-			// "Review request" links from product pages land here as /#request.
-			if (location.hash === '#request') {
-				await tick();
-				document.getElementById('request')?.scrollIntoView({ behavior: 'smooth' });
-			}
+			// "Review request" links from product pages land here as /#request: the checkout.
+			if (location.hash === '#request') replaceState('#request', { checkout: true });
 		} catch (e) {
 			error = e instanceof ApiError ? e.message : 'Could not load swag.';
 		}
@@ -156,21 +151,63 @@
 	const cardNow = $derived(payByCard && signedIn);
 	// Two strips of everything under the intro: photos and products on top, magazine pages and backs below.
 	const rows = $derived(catalog ? galleryRows(catalog.items) : null);
-	// Image boxes in CSS pixels, so thumbnails come at the size they show (see .slide and .thumb below):
-	// slides are 11rem tall, products 4:5 with 8% padding; list thumbnails 85% of 3.75rem wide, grid ones of about 7rem
-	// (by width only: portrait ones grow taller than the square);
-	// the hover peek 85% of an 18rem-wide 4:3 box.
+	// Image boxes in CSS pixels, so thumbnails come at the size they show (see .slide, .card .im and .th below):
+	// slides are 11rem tall, products 4:5 with 8% padding; shop cards about 13rem square at 80%; line thumbnails 3.5rem;
+	// the detail card's picture about 18rem.
 	const SLIDE = { h: 176 };
 	const SLIDE_PRODUCT = { w: 120, h: 154 };
-	const LINE_THUMB = { w: 52 };
-	const CELL_THUMB = { w: 96 };
-	const PEEK = { w: 245, h: 184 };
-	// What's coming, line by line (resolved concrete tiers and sizes), for the 3D preview: beside the sheet on wide screens, above Submit otherwise.
+	const CARD_THUMB = { w: 170 };
+	const LINE_THUMB = { w: 48 };
+	const DETAIL = { w: 290, h: 290 };
+	// What's coming, line by line (resolved concrete tiers and sizes), for the 3D preview in the order summary.
 	const haul = $derived(resolved.lines.map((l) => ({ item: l.item, quantity: l.quantity, size: l.size })));
-	// Wide enough for the haul to sit in the grey space left of the sheet, so it grows as people pick.
-	const side = new MediaQuery('min-width: 74rem');
-	// The side haul can grow to fill the window for a closer look.
-	let bigHaul = $state(false);
+	// Phones get the purpose menu under the heading and a checkout bar along the bottom.
+	const narrow = new MediaQuery('max-width: 47.5rem');
+
+	// The shop, then one checkout page (/#request). Checkout is a history entry, so Back returns to the shop.
+	const checkout = $derived(!!page.state.checkout);
+	let pushed = false;
+	function openCheckout(from: string) {
+		track('checkout', { from, items: count });
+		pushed = true;
+		menu = '';
+		pushState('#request', { checkout: true });
+		window.scrollTo(0, 0);
+	}
+	function closeCheckout() {
+		if (pushed) history.back();
+		else replaceState('/', {});
+		pushed = false;
+		window.scrollTo(0, 0);
+	}
+	// Club items a personal request can't add, greyed out last with a way to change who it's for.
+	const locked = $derived(catalog ? lockedItems(catalog.items, purpose, catalog.stock) : []);
+	// Most stickers are for groups, so the locked shelf shows a row until asked for the rest.
+	const LOCKED_PREVIEW = 5;
+	let allLocked = $state(false);
+	// Which "Who's it for?" menu is open: the top bar's, the one under the heading on phones, or checkout's.
+	let menu = $state<'' | 'bar' | 'shop' | 'co'>('');
+	// The item whose detail card is open, and the size picked there.
+	let detail = $state<number | null>(null);
+	let size = $state('');
+	const detailItem = $derived(detail == null ? null : (shown.find((i) => i.id === detail) ?? locked.find((i) => i.id === detail) ?? null));
+	function openDetail(item: Item, from: string) {
+		detail = item.id;
+		menu = '';
+		size = item.variants.find((v) => sizes[item.id]?.[v.sku])?.sku ?? item.variants[Math.min(1, item.variants.length - 1)]?.sku ?? '';
+		track('item_detail', { item_id: item.id, from });
+	}
+	// "Change who it's for" on a locked item: close the card and open the menu.
+	function unlock() {
+		detail = null;
+		menu = checkout ? 'co' : narrow.current ? 'shop' : 'bar';
+	}
+	// What sending the box costs Hack Club, line by line and in total, and what they owe (postage abroad).
+	const costLines = $derived(lineCosts(resolved.lines, catalog?.stock));
+	const sideCosts = $derived(quote?.costs ? (intl ? quote.costs.international : quote.costs.us) : null);
+	const totals = $derived(orderSummary(sideCosts, intl ? (quote?.estimate.fee_cents ?? 0) : 0));
+	// One unit's cost for the detail card: the picked size's, else the item's (its cheapest size).
+	const eachText = (item: Item, sku = '') => priceText(catalog?.stock?.[sku]?.unit_cost ?? catalog?.stock?.[item.sku]?.unit_cost);
 	const fee = $derived(catalog?.settings.international_shipping_fee_cents ?? 0);
 
 	// Re-quote shipping as the bag or country changes. The server refuses what won't pack together
@@ -213,23 +250,23 @@
 		setCart(next.cart);
 	}
 
-	// The item whose details float beside the list while the pointer is over its row.
-	let peek = $state<number | null>(null);
-	// Items whose amounts are showing: "Add" opens them; removing the item closes them.
-	let picking = $state<Record<number, boolean>>({});
-	const expanded = (item: Item) => item.variants.length > 0 || !!picking[item.id] || !!cart[item.id];
-
 	// Empty the whole request (asks first, since it can't be undone).
 	function clearAll() {
 		if (!confirm('Clear everything from your request?')) return;
 		setCart(emptyCart());
 		setSizes({});
-		picking = {};
 	}
 
-	function setAmount(item: Item, n: number) {
-		setCart(setQuantity(cart, item, n));
-		if (n === 0) picking[item.id] = false;
+	const setAmount = (item: Item, n: number) => setCart(setQuantity(cart, item, n));
+	// One tap of − or +: the next quick pick or pack size ($lib/shop).
+	const step = (item: Item, dir: 1 | -1) => setAmount(item, stepQuantity(item, cart[item.id] ?? 0, dir));
+	// One more or one fewer of a size; the item's limit counts every size, and out-of-stock sizes only go down.
+	function stepSize(item: Item, sku: string, dir: 1 | -1) {
+		const mine = sizes[item.id] ?? {};
+		const total = Object.values(mine).reduce((a, b) => a + b, 0);
+		const off = catalog ? disabledSizes(item, catalog.items, catalog.stock, purpose).has(sku) : false;
+		if (dir > 0 && (total >= item.max_per_request || off)) return;
+		setSize(item, sku, Math.max(0, (mine[sku] ?? 0) + dir));
 	}
 
 	// The form as they left it to verify their email. Back signed in, US requests send themselves;
@@ -245,7 +282,8 @@
 		regroupOK = d.regroup_ok;
 		editing = !addressComplete(address);
 		manual = true;
-		if (!signedIn) return false; // they backed out of signing in: the form is still filled in
+		replaceState('#request', { checkout: true });
+		if (!signedIn) return true; // they backed out of signing in: the form is still filled in, at checkout
 		clearDraft(sessionStorage);
 		const next = resumeStep(isInternational(address.country));
 		track('verify_email_back', { next, items: count });
@@ -326,493 +364,676 @@
 
 <svelte:head><title>Hack Club Merch Request</title></svelte:head>
 
-<!-- One simple column, top to bottom, like the old Fillout request forms: intro, gallery, questions, shipping, submit. -->
-<div class="sheet">
-	<div class="intro">
-		<p>Want to spread <a href="https://hackclub.com" target="_blank" rel="noreferrer">Hack Club</a> in your community or classroom?</p>
-		<p>Get some awesome hand-designed swag made by Hack Clubbers!</p>
-		<p>Free shipping in the US.{#if fee > 0}{' '}Globally you cover the postage, usually <span class="fee" title={feeTooltip}>{roughFee(summary?.international.fee_cents || fee)}</span>.{/if}</p>
-		<p>Shipped next day Mon–Fri. {summaryText(summary) || '2–5 day delivery in the US. 2–4 weeks globally.'}</p>
+<svelte:window
+	onclick={(e) => menu && !(e.target as Element).closest?.('.mwrap') && (menu = '')}
+	onkeydown={(e) => {
+		if (e.key !== 'Escape') return;
+		if (detail != null) detail = null;
+		else menu = '';
+	}} />
+
+{#snippet icon(d: string, s = 12)}
+	<svg width={s} height={s} viewBox="0 0 12 12" fill="none" aria-hidden="true"><path {d} stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" /></svg>
+{/snippet}
+
+<!-- − amount +, the number centered between two drawn icons. -->
+{#snippet stepper(value: number, label: string, onstep: (dir: 1 | -1) => void, atMost = false)}
+	<div class="qty" role="group" aria-label={label}>
+		<button type="button" aria-label="Fewer" onclick={() => onstep(-1)}>{@render icon('M2 6h8')}</button>
+		<span aria-live="polite">{value}</span>
+		<button type="button" aria-label="More" disabled={atMost} onclick={() => onstep(1)}>{@render icon('M2 6h8M6 2v8')}</button>
 	</div>
+{/snippet}
 
-	{#if rows && rows[0].length}
-		<!-- Each row renders twice so it loops without a seam; the copy is hidden from screen readers. -->
-		<div class="strips" data-track="strips">
-			{#each rows as row, r (r)}
-				<div class="strip" class:reverse={r === 1}>
-					<div class="track" style="--n: {row.length}">
-						{#each [0, 1] as copy}
-							{#each row as s, i (i)}
-								<a href={s.href} class="slide" class:real={s.real} class:page={s.page} class:sticker={s.sticker}
-									aria-hidden={copy === 1} tabindex={copy === 1 ? -1 : undefined}>
-									<img {...thumb(s.src, s.real || s.page ? SLIDE : SLIDE_PRODUCT)} alt={copy === 1 ? '' : s.alt} decoding="async" />
-								</a>
-							{/each}
-						{/each}
-					</div>
-				</div>
-			{/each}
-		</div>
-	{/if}
-
-	{#if error}<p class="error">{error}</p>{/if}
-
-	{#if catalog}
-		{#if !catalog.settings.requests_open}
-			<p class="error">Requests are closed right now. Check back soon!</p>
-		{/if}
-		{#if open}
-			<fieldset class="ask purposes" id="purpose">
-				<legend>What kind of request is this?</legend>
-				{#each PURPOSES as p, i (p.value)}
-					<label class="choice" class:on={purpose === p.value} class:beside={p.beside} class:paired={PURPOSES[i + 1]?.beside}>
-						<input type="radio" name="purpose" value={p.value} checked={purpose === p.value} onchange={() => choose(p.value)} />
-						{p.label}
-					</label>
-				{/each}
-			</fieldset>
-			{#if purpose === 'staff'}
-				<fieldset class="ask need" id="staff-need">
-					<legend>What do you need?</legend>
-					{#each STAFF_NEEDS as n (n.value)}
-						<label class="choice" class:on={bag.need === n.value}>
-							<input type="radio" name="staff_need" value={n.value} checked={bag.need === n.value} onchange={() => setNeed(n.value)} />
-							{n.label}
-						</label>
-					{/each}
-				</fieldset>
-			{/if}
-		{/if}
-
-		{#snippet add(item: Item)}
-			{@const chain = chainsByHead.get(item.id)}
-			{@const isOut = chain ? chainSoldOut(chain, catalog?.stock) : soldOut(item, catalog?.stock)}
-			<div class="add">
-				{#if item.variants.length}
-					<SizeSteppers {item} {sizes} disabled={disabledSizes(item, catalog?.items ?? [], catalog?.stock, purpose)} onchange={(sku, n) => setSize(item, sku, n)} />
-				{:else if isOut && !cart[item.id]}
-					<!-- Nothing to add: the note under its name says it's out of stock. -->
-				{:else if expanded(item)}
-					<QuantityPicker {item} value={cart[item.id] ?? 0} onchange={(n) => setAmount(item, n)} />
-				{:else}
-					<button type="button" class="secondary" onclick={() => (picking[item.id] = true)}>Add</button>
-				{/if}
-			</div>
-		{/snippet}
-
-		{#snippet peekPanel(item: Item)}
-			{@const preview = tilePreview(item)}
-			{@const sides = cardSides(item)}
-			<div class="peek" aria-hidden="true">
-				{#if sides && preview}
-					<!-- Cards show both sides in 3D: the stack as it comes, then turned over. -->
-					{#each sides as src, i (i)}
-						<div class="peek-img side" class:portrait={(item.height_in ?? 0) > (item.width_in ?? 0)}>
-							<img {...thumb(src, PEEK)} alt="" />
-							<Tile3D {preview} active back={i === 1} count={previewCount(item, cart[item.id] ?? 0)} rest={-0.45} />
-							<span class="side-label">{i ? 'Back' : 'Front'}</span>
-						</div>
-					{/each}
-				{:else if thumbnail(item) || preview}
-					<div class="peek-img" class:sticker={item.packs === 'sticker'}>
-						{#if thumbnail(item)}<img {...thumb(thumbnail(item), PEEK)} alt="" />{/if}
-						{#if preview}<Tile3D {preview} active count={previewCount(item, cart[item.id] ?? 0)} rest={'stickers' in preview ? -0.25 : -0.45} />{/if}
-					</div>
-				{/if}
-				{#if showsAmountIn3D(item)}
-					<div class="peek-3d"><Haul3D lines={pickedLines(item, cart[item.id] ?? 0)} includes={catalog?.includes} compact /></div>
-				{/if}
-				<strong>{item.name}</strong>
-				<span class="muted">{tileFact(item)}</span>
-				{#if item.description}<p>{item.description}</p>{/if}
-				<span class="muted">Click for photos{item.width_in ? ', the 3D view' : ''} and more →</span>
-			</div>
-		{/snippet}
-
-		{#if print}
-			<PrintRequest />
+<!-- "Who's it for?": a menu of the five purposes. `where` picks the trigger: a pill in the bar, or a field at checkout. -->
+{#snippet purposeMenu(where: 'bar' | 'shop' | 'co')}
+	<div class="mwrap m-{where}">
+		{#if where === 'co'}
+			<button type="button" class="field" aria-haspopup="listbox" aria-expanded={menu === where} data-track="purpose_menu" onclick={() => (menu = menu === where ? '' : where)}>
+				<span>{purposeInfo?.label ?? 'Pick one'}</span>{@render icon('M3 4.5 6 7.5 9 4.5')}
+			</button>
 		{:else}
-		<h2>What would you like us to send you?</h2>
-		{#if open && meter}
-			<div class="weight" class:over={meter.over} data-track="weight_meter" role="status">
-				<div class="bar"><span style="width: {meter.pct}%"></span></div>
-				<p>{meter.text}</p>
-				{#if meter.heaviestText}<p>{meter.heaviestText}</p>{/if}
+			<button type="button" class="pill" aria-haspopup="listbox" aria-expanded={menu === where} data-track="purpose_menu" onclick={() => (menu = menu === where ? '' : where)}>
+				<span class="g">For</span> {purposeInfo?.short ?? 'Pick one'} {@render icon('M3 4.5 6 7.5 9 4.5')}
+			</button>
+		{/if}
+		{#if menu === where}
+			<div class="menu" role="listbox" aria-label="Who's it for?">
+				{#each PURPOSES as p (p.value)}
+					<button type="button" role="option" aria-selected={purpose === p.value} onclick={() => ((menu = ''), choose(p.value))}>
+						<span>{p.label}</span>
+						{#if purpose === p.value}{@render icon('M2.5 6.5 5 9l4.5-6', 14)}{/if}
+					</button>
+				{/each}
 			</div>
 		{/if}
-		{#each sections as { section, title, rows, grid }, n (section.key)}
-			<!-- What we most want people to hand out comes first; everything else is an extra. -->
-			{#if section.extra && !sections[n - 1]?.section.extra}
-				<div class="extras">
-					<h3>Extras</h3>
-					<p class="muted">Also available, if you have a use for them.</p>
-				</div>
+	</div>
+{/snippet}
+
+<div class="store" class:co={checkout}>
+	{#if !checkout}
+		<header class="bar">
+			<a class="brand" href="/"><span class="logo">h</span><span class="nm">Hack Club Merch</span></a>
+			<span class="sp"></span>
+			{#if open && !narrow.current}{@render purposeMenu('bar')}{/if}
+			{#if session.me?.roles.admin}<a class="acct" href="/admin">Admin</a>{/if}
+			{#if signedIn}
+				<a class="acct" href="/requests" data-track="my-requests"><span class="av" data-private>{(session.me?.user?.name || session.me?.user?.email || '?')[0].toUpperCase()}</span>{narrow.current ? 'Requests' : 'My requests'}</a>
+			{:else if session.loaded}
+				<a class="acct out" href="/auth/login" data-sveltekit-reload>Sign in</a>
 			{/if}
-			<section class="group" aria-labelledby="group-{section.key}">
-				<h3 id="group-{section.key}">{title}</h3>
-				{#if section.blurb}<p class="blurb">{section.blurb}</p>{/if}
-				{#if section.key === 'stickers' && forGroups(purpose) && !nudge}
-					<p class="blurb">For classrooms, clubs and events: pick a few favorite designs in packs of 50. They're much easier for our team to ship than a few each of many designs.</p>
-				{/if}
-				{#each rows as { item } (item.id)}
-					{@const chain = chainsByHead.get(item.id)}
-					{@const cRes = resolved.byChain[item.id]}
-					{@const bo = chain ? chainBackorderNote(cRes, catalog.stock) : backorderNote(item, catalog.stock, cart, sizes)}
-					{@const sn = chain ? chainShortNote(item, chain, cRes, catalog.stock, cart) : shortNote(item, catalog.stock, cart, sizes)}
-					{@const priority = chain && !cart[item.id] ? chainPriorityNote(item, catalog.items, catalog.stock, purpose) : ''}
-					{@const breakdown = chain && cart[item.id] ? chainBreakdownText(cRes) : ''}
-					{@const heavyItem = chain ? chain.map((t) => heavyNote(meter, t.id)).find(Boolean) ?? '' : heavyNote(meter, item.id)}
-					<!-- svelte-ignore a11y_no_static_element_interactions -->
-					<div class="line" data-item={item.id} class:picked={cart[item.id]} class:sized={open && expanded(item)}
-						onmouseenter={() => (peek = item.id)} onmouseleave={() => (peek = null)}>
-						<a href={itemPath(item)} class="thumb" class:sticker={item.packs === 'sticker'} tabindex="-1" aria-hidden="true">
-							{#if thumbnail(item)}<img {...thumb(thumbnail(item), LINE_THUMB)} alt="" loading="lazy" />{/if}
-						</a>
-						<div class="what">
-							<a href={itemPath(item)}>{item.name}</a>
-							<span class="muted">{tileFact(item)}{#if sizesSummary(item, sizes)}{tileFact(item) ? ' · ' : ''}<strong class="in">{sizesSummary(item, sizes)}</strong>{/if}</span>
-							{#if priority}<span class="muted fallback-note">{priority}</span>{/if}
-							{#if breakdown}<span class="fallback-breakdown" data-track="fallback_breakdown">{breakdown}</span>{/if}
-							{#if bo}<span class="backorder" data-track="backorder">{bo}</span>{/if}
-							{#if sn}<span class="backorder" data-track="out_of_stock">{sn}</span>{/if}
-							{#if heavyItem}<span class="backorder" data-track="weight_heavy">{heavyItem}</span>{/if}
-						</div>
-						{#if open}{@render add(item)}{/if}
-						{#if open && expanded(item) && showsAmountIn3D(item)}
-							<div class="amount-3d"><Haul3D lines={pickedLines(item, cart[item.id] ?? 0)} includes={catalog.includes} compact /></div>
-						{/if}
-						{#if peek === item.id}{@render peekPanel(item)}{/if}
-					</div>
-				{/each}
-				{#if grid.length}
-					<div class="cells">
-						{#each grid as { item } (item.id)}
-							{@const chain = chainsByHead.get(item.id)}
-							{@const cRes = resolved.byChain[item.id]}
-							{@const bo = chain ? chainBackorderNote(cRes, catalog.stock) : backorderNote(item, catalog.stock, cart, sizes)}
-							{@const sn = chain ? chainShortNote(item, chain, cRes, catalog.stock, cart) : shortNote(item, catalog.stock, cart, sizes)}
-							{@const priority = chain && !cart[item.id] ? chainPriorityNote(item, catalog.items, catalog.stock, purpose) : ''}
-							{@const breakdown = chain && cart[item.id] ? chainBreakdownText(cRes) : ''}
-							{@const heavyItem = chain ? chain.map((t) => heavyNote(meter, t.id)).find(Boolean) ?? '' : heavyNote(meter, item.id)}
-							<!-- svelte-ignore a11y_no_static_element_interactions -->
-							<div class="cell" data-item={item.id} class:picked={cart[item.id]} onmouseenter={() => (peek = item.id)} onmouseleave={() => (peek = null)}>
-								<a href={itemPath(item)} class="thumb" class:sticker={item.packs === 'sticker'} tabindex="-1" aria-hidden="true">
-									{#if thumbnail(item)}<img {...thumb(thumbnail(item), CELL_THUMB)} alt="" loading="lazy" />{/if}
-								</a>
-								<a href={itemPath(item)} class="name">{item.name}</a>
-								{#if priority}<span class="muted fallback-note">{priority}</span>{/if}
-								{#if breakdown}<span class="fallback-breakdown" data-track="fallback_breakdown">{breakdown}</span>{/if}
-								{#if bo}<span class="backorder" data-track="backorder">{bo}</span>{/if}
-								{#if sn}<span class="backorder" data-track="out_of_stock">{sn}</span>{/if}
-								{#if heavyItem}<span class="backorder" data-track="weight_heavy">{heavyItem}</span>{/if}
-								{#if open}{@render add(item)}{/if}
-								{#if peek === item.id}{@render peekPanel(item)}{/if}
+			{#if count > 0 && !print && !narrow.current}
+				<button type="button" class="cta" data-track="checkout_bar" onclick={() => openCheckout('bar')}>Checkout · {count}</button>
+			{/if}
+		</header>
+
+		<div class="shop">
+			<div class="intro">
+				<h1>Want to spread <a href="https://hackclub.com" target="_blank" rel="noreferrer">Hack Club</a> in your community or classroom?</h1>
+				<p class="lead">Get some awesome hand-designed swag made by Hack Clubbers!</p>
+				<p>Free shipping in the US.{#if fee > 0}{' '}Globally you cover the postage, usually <span class="fee" title={feeTooltip}>{roughFee(summary?.international.fee_cents || fee)}</span>.{/if}</p>
+				<p>Shipped next day Mon–Fri. {summaryText(summary) || '2–5 day delivery in the US. 2–4 weeks globally.'}</p>
+			</div>
+
+			{#if rows && rows[0].length}
+				<!-- Each row renders twice so it loops without a seam; the copy is hidden from screen readers. -->
+				<div class="strips" data-track="strips">
+					{#each rows as row, r (r)}
+						<div class="strip" class:reverse={r === 1}>
+							<div class="track" style="--n: {row.length}">
+								{#each [0, 1] as copy}
+									{#each row as s, i (i)}
+										<a href={s.href} class="slide" class:real={s.real} class:page={s.page} class:sticker={s.sticker}
+											aria-hidden={copy === 1} tabindex={copy === 1 ? -1 : undefined}>
+											<img {...thumb(s.src, s.real || s.page ? SLIDE : SLIDE_PRODUCT)} alt={copy === 1 ? '' : s.alt} decoding="async" />
+										</a>
+									{/each}
+								{/each}
 							</div>
+						</div>
+					{/each}
+				</div>
+			{/if}
+
+			{#if error}<p class="error">{error}</p>{/if}
+
+			{#if catalog}
+				{#if !open}<p class="error">Requests are closed right now. Check back soon!</p>{/if}
+				{#if open && narrow.current}
+					<div class="forrow">Who's it for? {@render purposeMenu('shop')}</div>
+				{/if}
+				{#if open && purpose === 'staff'}
+					<div class="seg" role="radiogroup" aria-label="What do you need?" id="staff-need">
+						{#each STAFF_NEEDS as n (n.value)}
+							<button type="button" role="radio" aria-checked={bag.need === n.value} onclick={() => setNeed(n.value)}>{n.label}</button>
 						{/each}
 					</div>
 				{/if}
-				<!-- Under the stickers, once they've picked a few each of many designs. Submit waits for the box. -->
-				{#if section.key === 'stickers' && nudge}
-					<div class="nudge" id="sticker-note" data-track="sticker_nudge" role="status">
-						<p>{nudge.text}</p>
-						<label class="choice" class:on={regroupOK}>
-							<input type="checkbox" name="sticker_regroup_ok" bind:checked={regroupOK} />
-							<span>I understand.</span>
-						</label>
-					</div>
-				{/if}
-			</section>
-		{:else}
-			<p class="muted">Nothing listed yet.</p>
-		{/each}
 
-		{#if open && !purpose}
-			<p class="muted">Pick what kind of request this is at the top, then we'll ask where to send it.</p>
-		{:else if open && totalQuantity(cart) > 0}
-			<form id="request" bind:this={form} onsubmit={submit} data-track="form">
-				<h2>Shipping info</h2>
-				{#if !editing}
-					<div class="ship-to">
-						<div>
-							<span class="muted">Ship to</span>
-							<address data-private>{#each addressSummary(address) as l}<span>{l}</span>{/each}</address>
-						</div>
-						<button type="button" class="link" onclick={() => (editing = manual = true)}>Edit</button>
-					</div>
+				{#if print}
+					<div class="legacy"><PrintRequest /></div>
 				{:else}
-					<div class="form-grid">
-						<label>First name <input required bind:value={address.first_name} autocomplete="given-name" /></label>
-						<label>Last name <input required bind:value={address.last_name} autocomplete="family-name" /></label>
-					</div>
-					<AddressLine1 bind:value={address.line_1} onpick={pickPlace} onunavailable={() => (manual = true)}
-						label={manual ? 'Address line 1' : 'Address'} placeholder="Start typing your street address…"
-						hint={manual ? 'Type to search for a different address, or fix any field below.' : 'Pick it from the suggestions and we’ll fill in the rest.'} />
-					{#if manual}
-						<div class="form-grid">
-							<label>Address line 2 (optional) <input bind:value={address.line_2} autocomplete="address-line2" /></label>
-							<label>City <input required bind:value={address.city} autocomplete="address-level2" /></label>
-							<label>State / province <input bind:value={address.state} autocomplete="address-level1" /></label>
-							<label>ZIP / postal code <input required bind:value={address.postal_code} autocomplete="postal-code" /></label>
-							<label>Country code (US, CA, GB…) <input required maxlength="2" bind:value={address.country} autocomplete="country" /></label>
-							<label>Phone {intl ? '(required for customs)' : '(optional)'}
-								<input required={intl} bind:value={address.phone_number} autocomplete="tel" /></label>
+					{#if open && meter}
+						<div class="weight" class:over={meter.over} data-track="weight_meter" role="status">
+							<div class="wbar"><span style="width: {meter.pct}%"></span></div>
+							<p>{meter.text}</p>
+							{#if meter.heaviestText}<p>{meter.heaviestText}</p>{/if}
 						</div>
-						{#if addressComplete(address)}
-							<button type="button" class="secondary done" onclick={() => (editing = manual = false)}>Use this address</button>
+					{/if}
+					{#each sections as { section, title, tiles }, n (section.key)}
+						{#if section.extra && !sections[n - 1]?.section.extra}
+							<div class="extras"><h2>Extras</h2><p class="muted">Also available, if you have a use for them.</p></div>
 						{/if}
+						<section class="group" aria-labelledby="group-{section.key}">
+							<h3 id="group-{section.key}">{title}</h3>
+							{#if section.blurb}<p class="blurb">{section.blurb}</p>{/if}
+							{#if section.key === 'stickers' && forGroups(purpose)}
+								<p class="blurb">For classrooms, clubs and events: pick a few favorite designs in packs of 50. They're much easier for our team to ship than a few each of many designs.</p>
+							{/if}
+							<div class="grid">
+								{#each tiles as { item } (item.id)}{@render product(item, false)}{/each}
+							</div>
+						</section>
 					{:else}
-						<button type="button" class="link" onclick={() => (manual = true)}>Can’t find it? Type it in yourself</button>
+						<p class="muted">Nothing listed yet.</p>
+					{/each}
+					{#if locked.length}
+						<section class="group" aria-labelledby="group-locked">
+							<h3 id="group-locked">For clubs, events, classrooms and HQ</h3>
+							<p class="blurb">Pick who it's for to add these.</p>
+							<div class="grid">
+								{#each allLocked ? locked : locked.slice(0, LOCKED_PREVIEW) as item (item.id)}{@render product(item, true)}{/each}
+							</div>
+							{#if !allLocked && locked.length > LOCKED_PREVIEW}
+								<button type="button" class="btn ghost" data-track="locked_more" onclick={() => (allLocked = true)}>Show all {locked.length}</button>
+							{/if}
+						</section>
 					{/if}
 				{/if}
-				{#if purpose === 'teacher'}
-					<p>Tell us about your classroom. These details help us review your request. Please leave out student names.</p>
-					<label>School or learning community<input name="teacher_school" bind:value={teacher.school} maxlength="200" required /></label>
-					<label>Grades or ages you teach<input name="teacher_grades" bind:value={teacher.grades} maxlength="100" required placeholder="e.g. Grades 9–12" /></label>
-					<label>About how many students will you share this with?<input data-private name="teacher_students" type="number" min="1" max="100000" step="1" bind:value={teacher.students} required /></label>
+			{:else if !error}
+				<p class="muted">Loading swag…</p>
+			{/if}
+		</div>
+
+		{#if open && count > 0 && !print && narrow.current}
+			<div class="dock">
+				<div class="stack">
+					{#each resolved.lines.slice(0, 3) as l (l.item.id + (l.sku ?? ''))}
+						<span class="th">{#if thumbnail(l.item)}<img {...thumb(thumbnail(l.item), LINE_THUMB)} alt="" />{/if}</span>
+					{/each}
+				</div>
+				<div class="dt"><b>{count} item{count === 1 ? '' : 's'}</b><small>{intl && quote?.estimate.fee_cents ? `${formatCents(quote.estimate.fee_cents)} postage` : 'Free shipping'}</small></div>
+				<button type="button" class="cta big" data-track="checkout_dock" onclick={() => openCheckout('dock')}>Checkout</button>
+			</div>
+		{/if}
+	{:else if catalog}
+		{@render checkoutPage()}
+	{:else}
+		<p class="muted pad">Loading…</p>
+	{/if}
+
+	{#if detailItem}{@render detailCard(detailItem)}{/if}
+</div>
+
+<!-- One product in the shop grid: picture and name open its detail card; the button adds the first amount, then −/+. -->
+{#snippet product(item: Item, isLocked: boolean)}
+	{@const chain = chainsByHead.get(item.id)}
+	{@const cRes = resolved.byChain[item.id]}
+	{@const isOut = chain ? chainSoldOut(chain, catalog?.stock) : soldOut(item, catalog?.stock)}
+	{@const bo = isLocked ? '' : chain ? chainBackorderNote(cRes, catalog?.stock) : backorderNote(item, catalog?.stock, cart, sizes)}
+	{@const sn = isLocked ? '' : chain ? chainShortNote(item, chain, cRes, catalog?.stock, cart) : shortNote(item, catalog?.stock, cart, sizes)}
+	{@const priority = chain && !cart[item.id] ? chainPriorityNote(item, catalog?.items ?? [], catalog?.stock, purpose) : ''}
+	{@const breakdown = chain && cart[item.id] ? chainBreakdownText(cRes) : ''}
+	{@const heavyItem = chain ? (chain.map((t) => heavyNote(meter, t.id)).find(Boolean) ?? '') : heavyNote(meter, item.id)}
+	{@const q = cart[item.id] ?? 0}
+	<div class="p" class:locked={isLocked} class:picked={q > 0} data-item={item.id}>
+		<button type="button" class="im" class:sticker={item.packs === 'sticker'} aria-label="{item.name} details" onclick={() => openDetail(item, 'grid')}>
+			{#if thumbnail(item)}<img {...thumb(thumbnail(item), CARD_THUMB)} alt="" loading="lazy" />{/if}
+			{#if isLocked}<span class="tag">{@render icon('M3.5 5.5V4a2.5 2.5 0 0 1 5 0v1.5M2.5 5.5h7v5h-7z', 11)} Groups</span>{/if}
+		</button>
+		<button type="button" class="n" onclick={() => openDetail(item, 'grid')}>{item.name}</button>
+		<span class="s">{isLocked ? 'For clubs, events & classrooms' : tileFact(item)}{#if sizesSummary(item, sizes)}{' · '}<b>{sizesSummary(item, sizes)}</b>{/if}</span>
+		{#if priority}<span class="s">{priority}</span>{/if}
+		{#if breakdown}<span class="s ink" data-track="fallback_breakdown">{breakdown}</span>{/if}
+		{#if bo}<span class="s warn" data-track="backorder">{bo}</span>{/if}
+		{#if sn}<span class="s warn" data-track="out_of_stock">{sn}</span>{/if}
+		{#if heavyItem}<span class="s warn" data-track="weight_heavy">{heavyItem}</span>{/if}
+		{#if open}
+			<div class="act">
+				{#if isLocked}
+					<button type="button" class="add ghost" onclick={unlock}>Change who it's for</button>
+				{:else if item.variants.length}
+					<button type="button" class="add" class:ghost={q > 0} onclick={() => openDetail(item, 'grid')}>{q ? `${q} in your box · Sizes` : 'Choose size'}</button>
+				{:else if isOut && !q}
+					<!-- Nothing to add: the note under its name says it's out of stock. -->
+				{:else if q}
+					{@render stepper(q, `How many ${item.name}`, (d) => step(item, d), stepQuantity(item, q, 1) === q)}
+				{:else}
+					<button type="button" class="add" onclick={() => step(item, 1)}>Add {stepQuantity(item, 0, 1)}</button>
 				{/if}
-				{#if needsReason(purpose)}
-					<label><span class="reason">{purposeInfo?.reason}</span>
-						<textarea bind:value={note} rows="3" required placeholder={purposeInfo?.example}></textarea></label>
+			</div>
+		{/if}
+	</div>
+{/snippet}
+
+<!-- The detail card: a modal on wide screens, a sheet from the bottom on phones. -->
+{#snippet detailCard(item: Item)}
+	{@const isLocked = locked.some((i) => i.id === item.id)}
+	{@const each = eachText(item, size)}
+	{@const q = item.variants.length ? (sizes[item.id]?.[size] ?? 0) : (cart[item.id] ?? 0)}
+	{@const off = catalog && item.variants.length ? disabledSizes(item, catalog.items, catalog.stock, purpose) : new Set<string>()}
+	{@const isOut = !item.variants.length && soldOut(item, catalog?.stock)}
+	<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+	<div class="ov" onclick={(e) => e.target === e.currentTarget && (detail = null)}>
+		<div class="dcard" role="dialog" aria-modal="true" aria-label={item.name} data-item={item.id}>
+			<button type="button" class="dx" aria-label="Close" onclick={() => (detail = null)}>{@render icon('m3 3 6 6M9 3 3 9')}</button>
+			<div class="dimg" class:sticker={item.packs === 'sticker'}>{#if thumbnail(item)}<img {...thumb(thumbnail(item), DETAIL)} alt="" />{/if}</div>
+			<div class="dbody">
+				<div>
+					<h2 class="dn">{item.name}</h2>
+					<div class="ds">{tileFact(item)}</div>
+					{#if each}<div class="dp">{each} <span>each</span></div><div class="ds">Free to you. Paid for by Hack Club.</div>{/if}
+				</div>
+				{#if item.description}<p class="dd">{item.description}</p>{/if}
+				{#if isLocked}
+					<div class="drow"><button type="button" class="add" onclick={unlock}>Change who it's for</button></div>
+				{:else if open}
+					{#if item.variants.length}
+						<div>
+							<div class="dl">Size</div>
+							<div class="szs" role="radiogroup" aria-label="Size">
+								{#each item.variants as v (v.sku)}
+									{@const n = sizes[item.id]?.[v.sku] ?? 0}
+									<button type="button" role="radio" aria-checked={size === v.sku} class:off={off.has(v.sku)} onclick={() => (size = v.sku)}>
+										{v.label}{#if n}<i>{n}</i>{/if}
+									</button>
+								{/each}
+							</div>
+							{#if off.has(size)}<p class="ds warn">Size {sizeLabel(item, size)} is out of stock.</p>{/if}
+						</div>
+					{/if}
+					<div class="drow">
+						{#if isOut && !q}
+							<p class="ds warn">Out of stock.</p>
+						{:else if q}
+							{#if item.variants.length}
+								{@render stepper(q, `How many ${item.name}, size ${sizeLabel(item, size)}`, (d) => stepSize(item, size, d), off.has(size))}
+							{:else}
+								{@render stepper(q, `How many ${item.name}`, (d) => step(item, d), stepQuantity(item, q, 1) === q)}
+							{/if}
+							<button type="button" class="add" onclick={() => (detail = null)}>Done</button>
+						{:else if item.variants.length}
+							<button type="button" class="add" disabled={off.has(size)} onclick={() => stepSize(item, size, 1)}>Add 1 · size {sizeLabel(item, size)}</button>
+						{:else}
+							<button type="button" class="add" onclick={() => step(item, 1)}>Add {stepQuantity(item, 0, 1)}</button>
+						{/if}
+					</div>
+					{#if q && each}
+						{@const unit = Number(catalog?.stock?.[size || item.sku]?.unit_cost ?? catalog?.stock?.[item.sku]?.unit_cost)}
+						<div class="ds">{q} in your box{item.variants.length ? ` in size ${sizeLabel(item, size)}` : ''}{Number.isFinite(unit) ? ` · ${formatCents(Math.round(unit * q * 100))}` : ''}</div>
+					{/if}
 				{/if}
-				{#if haul.length && !side.current}<Haul3D lines={haul} includes={catalog.includes} table={forGroups(purpose)} />
-					<button type="button" class="link" onclick={clearAll}>Clear request</button>{/if}
-				<div class="understand">
-					<p>Hack Club is a charity. The most effective way we can get more teenagers into Hack Club is to help people like you spread it!</p>
-					<p>But it's wasteful when we send more than gets used. Ask for what you'll actually hand out, put up or wear. If you run out, come back and get more!</p>
+				<a class="more" href={itemPath(item)}>Photos{item.width_in || item.binding || item.model ? ', 3D view' : ''} and more →</a>
+			</div>
+		</div>
+	</div>
+{/snippet}
+
+{#snippet checkoutPage()}
+	<div class="cols">
+		<section class="left" aria-label="Order summary">
+			<button type="button" class="back" data-track="checkout_back" onclick={closeCheckout}>{@render icon('M7.5 2.5 4 6l3.5 3.5')}<span class="logo">h</span><b>Hack Club Merch</b></button>
+			{#if count === 0}
+				<p class="muted">Your box is empty. <button type="button" class="lnk" onclick={closeCheckout}>Add swag</button></p>
+			{:else}
+				<div>
+					<div class="due">Estimated cost to send</div>
+					<div class="total">{totals ? formatCents(totals.total) : '—'}{sideCosts?.unpriced_skus.length ? '+' : ''}</div>
+					<div class="due you">You pay <b>{formatCents(totals?.you ?? 0)}</b>{totals?.you ? ' for postage' : ''}. Hack Club pays the rest.</div>
+				</div>
+				{#if meter}
+					<div class="weight" class:over={meter.over} data-track="weight_meter" role="status">
+						<div class="wbar"><span style="width: {meter.pct}%"></span></div>
+						<p>{meter.text}</p>
+						{#if meter.heaviestText}<p>{meter.heaviestText}</p>{/if}
+					</div>
+				{/if}
+				<div class="items">
+					{#each costLines as l (l.key)}
+						{@const head = l.item.id in cart ? l.item : (shown.find((i) => i.id === resolved.lines.find((r) => r.item.id === l.item.id)?.chainHeadId) ?? l.item)}
+						<div class="it" data-item={head.id}>
+							<span class="th">{#if thumbnail(l.item)}<img {...thumb(thumbnail(l.item), LINE_THUMB)} alt="" />{/if}</span>
+							<div class="nm2">
+								<button type="button" class="n" onclick={() => openDetail(head, 'checkout')}>{l.item.name}</button>
+								<div class="s">{l.size ? `Size ${l.size}` : ''}{l.size && l.each ? ' · ' : ''}{l.each ? `${l.each} each` : ''}</div>
+							</div>
+							<div class="rt">
+								<span class="lv">{l.totalCents != null ? formatCents(l.totalCents) : ''}</span>
+								{#if head.variants.length || head.id !== l.item.id}
+									<button type="button" class="chip" onclick={() => openDetail(head, 'checkout')}>{l.quantity} · Change</button>
+								{:else}
+									{@render stepper(l.quantity, `How many ${l.item.name}`, (d) => step(head, d), stepQuantity(head, l.quantity, 1) === l.quantity)}
+								{/if}
+							</div>
+						</div>
+					{/each}
+				</div>
+				{#if nudge}
+					<div class="nudge" id="sticker-note" data-track="sticker_nudge" role="status">
+						<p>{nudge.text}</p>
+						<label class="check"><input type="checkbox" name="sticker_regroup_ok" bind:checked={regroupOK} /><span>I understand.</span></label>
+					</div>
+				{/if}
+				{#if totals}
+					<div class="rows">
+						<div><span class="g">Swag ({count} item{count === 1 ? '' : 's'})</span><span>{formatCents(totals.items)}{sideCosts?.unpriced_skus.length ? '+' : ''}</span></div>
+						<div><span class="g">Packing and handling</span><span>{formatCents(totals.handling)}</span></div>
+						<div><span class="g">Shipping{#if quote && arrivalText(quote.estimate)}<small>{arrivalText(quote.estimate)}</small>{/if}</span><span>{totals.shipping ? formatCents(totals.shipping) : 'No history'}</span></div>
+						<div class="hc"><span>Paid for by Hack Club</span><span>−{formatCents(totals.hackClub)}</span></div>
+						<div class="tt"><span>Total due</span><span>{formatCents(totals.you)}</span></div>
+					</div>
+				{/if}
+				{#if haul.length}
+					<div class="haul"><Haul3D lines={haul} includes={catalog?.includes} table={forGroups(purpose)} /></div>
+					<div><button type="button" class="lnk sub" onclick={clearAll}>Clear request</button></div>
+				{/if}
+			{/if}
+		</section>
+
+		<section class="right">
+			<form id="request" bind:this={form} onsubmit={submit} data-track="form">
+				<div class="blk">
+					<h4>Who's it for?</h4>
+					{@render purposeMenu('co')}
+					{#if purpose === 'teacher'}
+						<p class="hint">Tell us about your classroom. These details help us review your request. Please leave out student names.</p>
+						<label>School or learning community<input name="teacher_school" bind:value={teacher.school} maxlength="200" required /></label>
+						<label>Grades or ages you teach<input name="teacher_grades" bind:value={teacher.grades} maxlength="100" required placeholder="e.g. Grades 9–12" /></label>
+						<label>About how many students will you share this with?<input data-private name="teacher_students" type="number" min="1" max="100000" step="1" bind:value={teacher.students} required /></label>
+					{/if}
+					{#if needsReason(purpose)}
+						<label><span class="reason">{purposeInfo?.reason}</span>
+							<textarea bind:value={note} rows="3" required placeholder={purposeInfo?.example}></textarea></label>
+					{/if}
+				</div>
+
+				<div class="blk">
+					<h4>Contact</h4>
+					{#if signedIn}
+						<div class="me"><span class="av">{(session.me?.user?.name || session.me?.user?.email || '?')[0].toUpperCase()}</span>
+							<span data-private><b>{session.me?.user?.email}</b><small>Signed in with Hack Club</small></span></div>
+					{:else}
+						<p class="hint">When you send, you'll sign in with Hack Club to verify your email{payByCard && quote ? `, then pay the ${usd(quote.estimate.fee_cents)} postage by card` : ''}.</p>
+					{/if}
+				</div>
+
+				<div class="blk">
+					<h4>Shipping address</h4>
+					{#if !editing}
+						<div class="ship-to">
+							<address data-private>{#each addressSummary(address) as l}<span>{l}</span>{/each}</address>
+							<button type="button" class="lnk" onclick={() => (editing = manual = true)}>Edit</button>
+						</div>
+					{:else}
+						<div class="two">
+							<label>First name <input required bind:value={address.first_name} autocomplete="given-name" /></label>
+							<label>Last name <input required bind:value={address.last_name} autocomplete="family-name" /></label>
+						</div>
+						<AddressLine1 bind:value={address.line_1} onpick={pickPlace} onunavailable={() => (manual = true)}
+							label={manual ? 'Address line 1' : 'Address'} placeholder="Start typing your street address…"
+							hint={manual ? 'Type to search for a different address, or fix any field below.' : 'Pick it from the suggestions and we’ll fill in the rest.'} />
+						{#if manual}
+							<div class="two">
+								<label>Address line 2 (optional) <input bind:value={address.line_2} autocomplete="address-line2" /></label>
+								<label>City <input required bind:value={address.city} autocomplete="address-level2" /></label>
+								<label>State / province <input bind:value={address.state} autocomplete="address-level1" /></label>
+								<label>ZIP / postal code <input required bind:value={address.postal_code} autocomplete="postal-code" /></label>
+								<label>Country code (US, CA, GB…) <input required maxlength="2" bind:value={address.country} autocomplete="country" /></label>
+								<label>Phone {intl ? '(required for customs)' : '(optional)'}<input required={intl} bind:value={address.phone_number} autocomplete="tel" /></label>
+							</div>
+							{#if addressComplete(address)}
+								<button type="button" class="btn ghost" onclick={() => (editing = manual = false)}>Use this address</button>
+							{/if}
+						{:else}
+							<button type="button" class="lnk" onclick={() => (manual = true)}>Can’t find it? Type it in yourself</button>
+						{/if}
+					{/if}
+				</div>
+
+				{#if intl}
+					<div class="blk">
+						<h4>Postage</h4>
+						{#if verified}<p class="hint"><b>Email verified.</b> Pay the postage by card to send your request.</p>{/if}
+						{#if cardNow && quote}
+							<div class="cardf"><CardField bind:this={card} stripeKey={catalog?.settings.stripe_key ?? ''} amountCents={quote.estimate.fee_cents} billing={address} /></div>
+						{/if}
+						<label class="check box"><input type="checkbox" name="customs_ok" bind:this={customsBox} bind:checked={customsOK} />
+							<span>I understand I'm responsible for any customs fees or import taxes my country charges to receive a package from the USA.</span></label>
+					</div>
+				{/if}
+
+				<!-- Always open, right above the button: what Hack Club pays, why, and the promise to use it. -->
+				<div class="pays">
+					<h3>{#if totals}Hack Club pays <em>{formatCents(totals.hackClub)}</em> to send you this{:else}Hack Club pays to send you this{/if}</h3>
+					<p>Hack Club is a charity. The most effective way we can get more teenagers into Hack Club is to help people like you spread it! But it's wasteful when we send more than gets used. If you run out, come back and get more!</p>
 					{#if shown.some((i) => i.variants.length && cart[i.id])}
 						<p>T-shirts are for you to wear yourself, not to give away. If you need shirts for prizes or an event, get in touch with Zach.</p>
 					{/if}
-					<p>Our goal for marketing is to spend no more than $50 USD per new teenager who joins Hack Club and ships 1 weighted technical project in one of our programs (1 weighted project = 10 approved hours).</p>
-					<p>{(quote?.costs && worthText(intl ? quote.costs.international : quote.costs.us)) || 'If you get 1 teen to join Hack Club and ship a weighted project, then this is worth it!'}</p>
-					{#if quote?.costs}
-						<table class="costs">
-							<thead><tr><th>Cost to Hack Club</th><th>{intl ? address.country.trim().toUpperCase() : 'US'}</th></tr></thead>
-							<tbody>
-								{#each costRows(quote.costs, intl) as [label, amount]}<tr><td>{label}</td><td>{amount}</td></tr>{/each}
-							</tbody>
-						</table>
-						<p><strong>Cost to you: {costToYou(intl, quote.estimate.fee_cents)}</strong></p>
-					{/if}
+					<p>We aim to spend no more than $50 USD per new teenager who joins Hack Club and ships 1 weighted technical project in one of our programs (10 approved hours). {(sideCosts && worthText(sideCosts)) || 'If you get 1 teen to join Hack Club and ship a weighted project, then this is worth it!'}</p>
 					<!-- Not `required`: submit() catches this box itself (submit_blocked), so the browser's field_invalid would double-report it. -->
-					<label class="choice" class:on={understood}>
-						<input type="checkbox" bind:this={understoodBox} bind:checked={understood} />
-						<span>I understand, and I'll only request what I'll use.</span>
-					</label>
+					<label class="check box"><input type="checkbox" bind:this={understoodBox} bind:checked={understood} />
+						<span>I'll only ask for what I'll actually hand out, put up or wear.</span></label>
 				</div>
-				{#if intl}
-					<div class="pay">
-						{#if verified}<p><strong>Email verified.</strong> Pay the postage by card to send your request.</p>{/if}
-						{#if cardNow && quote}
-							<CardField bind:this={card} stripeKey={catalog.settings.stripe_key} amountCents={quote.estimate.fee_cents} billing={address} />
-						{/if}
-						<label class="choice" class:on={customsOK}>
-							<input type="checkbox" name="customs_ok" bind:this={customsBox} bind:checked={customsOK} />
-							<span>I understand I'm responsible for any customs fees or import taxes my country charges to receive a package from the USA.</span>
-						</label>
-					</div>
-				{/if}
+
 				<div class="submit" tabindex="-1" bind:this={submitNote}>
-					{#if quote && arrivalText(quote.estimate)}<p>{arrivalText(quote.estimate)}, by {quote.estimate.service}.</p>{/if}
-					{#if nudge && !regroupOK}<p class="error"><a href="#sticker-note">Check “I understand.” under Stickers</a> to send this request.</p>{/if}
+					{#if nudge && !regroupOK}<p class="error"><a href="#sticker-note">Check “I understand.” under the sticker note</a> to send this request.</p>{/if}
 					{#each problems as p}<p class="error">{p}</p>{/each}
 					{#if quoteError}<p class="error">{quoteError}</p>{/if}
 					{#if blockedText}<p class="error" role="alert">{blockedText}</p>{/if}
 					{#if submitError}<p class="error" role="alert">{submitError}</p>{/if}
-					{#if !signedIn}<p class="muted">Next, sign in with Hack Club to verify your email{payByCard && quote ? `, then pay the ${usd(quote.estimate.fee_cents)} postage by card` : ''}.</p>{/if}
-					<button disabled={submitting}>
-						{!signedIn ? 'Verify email to submit' : submitting ? 'Sending…' : cardNow && quote ? `Submit and pay ${usd(quote.estimate.fee_cents)}` : `Submit request (${totalQuantity(cart)} item${totalQuantity(cart) === 1 ? '' : 's'})`}
+					<button class="btn big" disabled={submitting || count === 0}>
+						{!signedIn ? 'Verify email to send' : submitting ? 'Sending…' : cardNow && quote ? `Send and pay ${formatCents(quote.estimate.fee_cents)}` : `Request swag (${count} item${count === 1 ? '' : 's'})`}
 					</button>
+					<p class="fine">{quote && arrivalText(quote.estimate) ? `${arrivalText(quote.estimate)}, by ${quote.estimate.service}. ` : ''}We review every request before it ships.</p>
 				</div>
 			</form>
-		{/if}
-		{/if}
-	{:else if !error}
-		<p class="muted">Loading swag…</p>
-	{/if}
-	{#if catalog && count > 0 && haul.length && side.current && !print}
-		<aside class="haul-side" class:big={bigHaul} aria-label="Your request so far">
-			<div class="haul-head">
-				<strong>Your request · {count} item{count === 1 ? '' : 's'}</strong>
-				<span class="haul-actions">
-					<button type="button" class="link" data-track={bigHaul ? 'haul-shrink' : 'haul-expand'} aria-expanded={bigHaul} onclick={() => (bigHaul = !bigHaul)}>{bigHaul ? 'Shrink' : 'Expand'}</button>
-					<button type="button" class="link" onclick={clearAll}>Clear</button>
-				</span>
-			</div>
-			<Haul3D lines={haul} includes={catalog.includes} table={forGroups(purpose)} />
-		</aside>
-	{/if}
-</div>
-
-<svelte:window onkeydown={(e) => e.key === 'Escape' && bigHaul && (bigHaul = false)} />
+		</section>
+	</div>
+{/snippet}
 
 <style>
-	.reason {
-		white-space: pre-line;
+	/* Checkout-style shop: white page, soft greys, rounded controls, Hack Club red for the one main action.
+	   The global stylesheet's square, uppercase buttons and mono labels are reset here for this page only. */
+	.store {
+		--ink: #17171d; --sub: #6b6b76; --line: #e3e3e8; --soft: #f5f5f7; --ring: rgb(236 55 80 / 0.22);
+		position: relative; min-height: 100vh; overflow-x: clip; background: white; color: var(--ink); font-size: 15px; line-height: 1.45;
 	}
-	.fee {
-		text-decoration: underline dotted;
-		cursor: help;
+	/* This page brings its own top bar; the site header and main padding step aside. */
+	:global(body:has(.store) > div > header), :global(header:has(+ main .store)) { display: none; }
+	:global(main:has(.store)) { max-width: none; padding: 0; }
+	/* Resets are wrapped in :where() so each component class below wins over them. */
+	:where(.store) :is(h1, h2, h3, h4) { text-transform: none; letter-spacing: -0.01em; line-height: 1.2; margin: 0; }
+	:where(.store) button { font: inherit; text-transform: none; letter-spacing: 0; border-radius: 999px; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+	.store :is(button, a):focus-visible { outline: none; box-shadow: 0 0 0 3px var(--ring); }
+	:where(.right) :global(label) { font-family: inherit; text-transform: none; letter-spacing: 0; font-size: 0.87rem; font-weight: 700; color: var(--ink); gap: 0.35rem; }
+	:where(.right) :global(label .hint) { font-weight: 400; color: var(--sub); }
+	.right :global(:is(input, textarea)) {
+		font-family: 'Phantom Sans', system-ui, sans-serif; text-transform: none; letter-spacing: 0; font-size: 0.95rem; font-weight: 400; border: 0; border-radius: 8px; padding: 0.65rem 0.8rem;
+		box-shadow: 0 0 0 1px var(--line), 0 1px 2px rgb(0 0 0 / 0.04);
 	}
-	/* Grey page, one white sheet: the request form is the whole page. */
-	:global(html:has(.sheet)) { background: var(--tile); }
-	.sheet { max-width: 40rem; margin: 0 auto; padding: 2rem; background: white; line-height: 1.5; }
-	@media (max-width: 600px) { .sheet { margin: -1.25rem -1rem -3rem; padding: 1.5rem 1.25rem 3rem; } }
-	/* One font and one size throughout; the site's uppercase mono labels don't apply here. */
-	.sheet :global(:is(label, h2, h3, legend, button, .button, .stepper select, .stepper input)) {
-		font-family: inherit; text-transform: none; letter-spacing: 0;
-	}
-	.intro p { margin: 0 0 0.6rem; }
-	/* Two strips edge to edge across the sheet, scrolling opposite ways; they pause under the pointer. */
-	.strips { display: grid; gap: 0.5rem; margin: 1.5rem -2rem 0; overflow: hidden; }
-	@media (max-width: 600px) { .strips { margin: 1.25rem -1.25rem 0; } }
+	.right :global(:is(input, textarea):focus) { box-shadow: 0 0 0 3px var(--ring), 0 0 0 1px var(--red); }
+	.store :global(input[type='checkbox']) { box-shadow: none; width: 1.05rem; height: 1.05rem; padding: 0; accent-color: var(--red); flex: none; margin: 0.15rem 0 0; }
+	.muted, .s, .ds, .hint, .due, .g { color: var(--sub); }
+	.error { color: var(--red); font-weight: 700; margin: 0; }
+	.pad { padding: 2rem; }
+	.lnk { background: none; border: 0; padding: 0; color: var(--red); font-weight: 700; font-size: 0.9rem; }
+	.sp { flex: 1; }
+
+	/* Top bar */
+	.bar { position: sticky; top: 0; z-index: 6; display: flex; align-items: center; gap: 0.6rem; padding: 0.8rem 1.75rem; background: white; box-shadow: 0 1px 0 var(--line); }
+	.brand { display: flex; align-items: center; gap: 0.6rem; text-decoration: none; font-weight: 700; white-space: nowrap; }
+	.logo { width: 1.65rem; height: 1.65rem; border-radius: 6px; background: var(--red); color: white; display: grid; place-items: center; font-weight: 700; font-size: 1rem; flex: none; }
+	.av { width: 1.6rem; height: 1.6rem; border-radius: 50%; background: #ffe3e7; color: var(--red); display: grid; place-items: center; font-weight: 700; font-size: 0.75rem; flex: none; }
+	.acct { display: inline-flex; align-items: center; gap: 0.5rem; height: 2.25rem; padding: 0 0.75rem 0 0.25rem; border-radius: 999px; text-decoration: none; font-weight: 700; font-size: 0.87rem; white-space: nowrap; }
+	.acct:not(:has(.av)) { padding: 0 0.9rem; }
+	.acct:hover { background: var(--soft); }
+	.acct.out { box-shadow: 0 0 0 1px var(--line); }
+	.cta { display: inline-flex; align-items: center; height: 2.25rem; padding: 0 1rem; border: 0; background: var(--red); color: white; font-weight: 700; font-size: 0.87rem; white-space: nowrap; }
+	.cta.big { height: 2.75rem; padding: 0 1.3rem; font-size: 0.95rem; border-radius: 12px; }
+
+	/* Who's it for? */
+	.mwrap { position: relative; }
+	.pill { display: inline-flex; align-items: center; gap: 0.35rem; height: 2.25rem; padding: 0 0.85rem 0 0.95rem; border: 0; background: var(--soft); color: var(--ink); font-size: 0.87rem; white-space: nowrap; }
+	.pill .g { margin-right: 0.15rem; }
+	.pill:hover, .pill[aria-expanded='true'] { background: #ececf0; }
+	.pill :global(svg), .field :global(svg) { color: var(--sub); transition: transform 0.15s; }
+	[aria-expanded='true'] :global(svg) { transform: rotate(180deg); }
+	.field { display: flex; align-items: center; gap: 0.6rem; width: 100%; text-align: left; border: 0; border-radius: 8px; background: white; color: var(--ink); padding: 0.75rem 0.85rem; box-shadow: 0 0 0 1px var(--line), 0 1px 2px rgb(0 0 0 / 0.04); }
+	.field span { flex: 1; }
+	.field[aria-expanded='true'] { box-shadow: 0 0 0 3px var(--ring), 0 0 0 1px var(--red); }
+	.menu { position: absolute; top: calc(100% + 6px); right: 0; z-index: 8; width: 19rem; max-width: calc(100vw - 2rem); padding: 0.35rem; background: white; border-radius: 12px; box-shadow: 0 0 0 1px var(--line), 0 12px 32px -8px rgb(0 0 0 / 0.22); }
+	.mwrap.m-shop .menu { left: 0; right: auto; }
+	.mwrap.m-co .menu { left: 0; right: 0; width: auto; }
+	.menu button { display: flex; align-items: center; gap: 0.6rem; width: 100%; text-align: left; border: 0; border-radius: 8px; background: none; color: var(--ink); padding: 0.6rem 0.7rem; font-size: 0.92rem; }
+	.menu button span { flex: 1; }
+	.menu button:hover { background: var(--soft); }
+	.menu button[aria-selected='true'] { font-weight: 700; }
+	.menu :global(svg) { color: var(--red); flex: none; }
+	.forrow { position: relative; display: flex; align-items: center; gap: 0.6rem; color: var(--sub); }
+	/* On phones the menu hangs from the row's left edge, so it stays on screen. */
+	.forrow .mwrap { position: static; }
+
+	/* Shop */
+	.shop { max-width: 72rem; margin: 0 auto; padding: 1.75rem 1.75rem 4rem; display: grid; gap: 1.5rem; }
+	.intro { display: grid; gap: 0.4rem; max-width: 42rem; }
+	.intro h1 { font-size: 1.85rem; margin-bottom: 0.3rem; }
+	.intro h1 a { color: var(--red); text-decoration: none; }
+	.intro p { margin: 0; color: var(--sub); }
+	.intro .lead { color: var(--ink); font-size: 1.05rem; }
+	.fee { text-decoration: underline dotted; cursor: help; }
+	/* Two strips edge to edge, scrolling opposite ways; they pause under the pointer. */
+	.strips { display: grid; gap: 0.5rem; margin-inline: calc(50% - 50vw); overflow: hidden; }
 	.strip { overflow: hidden; }
 	.track { display: flex; gap: 0.5rem; width: max-content; animation: scroll calc(var(--n) * 5s) linear infinite; }
 	.strip.reverse .track { animation-direction: reverse; }
 	.strips:hover .track { animation-play-state: paused; }
 	@keyframes scroll { to { transform: translateX(calc(-50% - 0.25rem)); } }
-	@media (prefers-reduced-motion: reduce) {
-		.strip { overflow-x: auto; }
-		.track { animation: none; }
-	}
-	.slide { display: block; flex: none; height: 11rem; aspect-ratio: 4 / 5; background: var(--tile); }
+	@media (prefers-reduced-motion: reduce) { .strip { overflow-x: auto; } .track { animation: none; } }
+	.slide { display: block; flex: none; height: 11rem; aspect-ratio: 4 / 5; background: var(--tile); border-radius: 10px; overflow: hidden; }
 	.slide img { display: block; width: 100%; height: 100%; object-fit: contain; padding: 8%; box-sizing: border-box; mix-blend-mode: multiply; }
 	.slide.sticker img { mix-blend-mode: normal; }
-	/* Photos and magazine pages show whole, at their own shape. */
 	.slide:is(.real, .page) { aspect-ratio: auto; }
 	.slide:is(.real, .page) img { width: auto; padding: 0; mix-blend-mode: normal; }
-	h2 { margin: 2rem 0 1rem; padding-top: 1.5rem; border-top: 1px solid var(--smoke); font-size: 1.25rem; line-height: 1.3; }
-	.ask { margin: 2rem 0 0; padding: 1.5rem 0 0; border: 0; border-top: 1px solid var(--smoke); display: grid; gap: 0.5rem; }
-	.ask legend { float: left; width: 100%; margin-bottom: 0.5rem; padding: 0; font-weight: 700; font-size: 1.25rem; line-height: 1.3; }
-	/* Most options take the whole row; a `beside` one sits on the right of the one before it. */
-	.purposes { grid-template-columns: 1fr auto; }
-	.purposes .choice:not(.paired, .beside) { grid-column: 1 / -1; }
-	/* Staff's second question sits right under the first. */
-	.ask.need { margin-top: 1rem; padding-top: 0; border-top: 0; }
-	.group { margin-bottom: 1.5rem; }
-	.group h3 { margin: 0 0 0.25rem; font-size: 1rem; line-height: 1.3; }
-	.group .blurb { margin: 0 0 0.25rem; }
-	.nudge { display: grid; gap: 0.6rem; margin: 0.75rem 0 0.25rem; padding: 0.75rem 1rem; background: var(--tile); border-left: 3px solid var(--red); font-size: 0.95rem; }
-	.nudge p { margin: 0; }
-	/* The line between the start section and the extras. */
-	.extras { margin: 2.5rem 0 1rem; padding-top: 1.5rem; border-top: 1px solid var(--smoke); }
-	.extras h3 { margin: 0; font-size: 1.1rem; line-height: 1.3; }
-	.extras p { margin: 0.25rem 0 0; }
-	/* A row per item: thumbnail, name and facts, then the add control. */
-	.line { display: flex; gap: 0.9rem; align-items: center; padding: 0.6rem 0; border-bottom: 1px solid var(--smoke); }
-	.thumb { flex: none; display: grid; place-items: center; width: 3.75rem; height: 3.75rem; background: var(--tile); }
-	.thumb img { width: 85%; height: 85%; object-fit: contain; mix-blend-mode: multiply; }
-	.thumb.sticker img { mix-blend-mode: normal; }
-	.line.picked .thumb { box-shadow: inset 0 0 0 2px var(--red); }
-	.what { flex: 1; min-width: 0; display: grid; }
-	.what a { text-decoration: none; font-weight: 700; }
-	.what a:hover { text-decoration: underline; }
-	.what .muted { font-size: 0.9rem; }
-	.add { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0.4rem; align-items: center; }
-	.add > button { height: 2.6rem; padding: 0 1.2rem; font-size: 1rem; }
-	.what .in { color: var(--dark); }
-	.fallback-note { font-size: 0.85rem; }
-	.fallback-breakdown { font-size: 0.9rem; color: var(--dark); }
-	.backorder { font-size: 0.9rem; color: var(--red); }
-	/* Abroad: the packed weight against the 3 lb limit. */
-	.weight { margin: 0 0 1rem; font-size: 0.95rem; }
+	.seg { display: inline-flex; gap: 3px; padding: 3px; background: var(--soft); border-radius: 10px; justify-self: start; flex-wrap: wrap; }
+	.seg button { border: 0; border-radius: 8px; background: none; color: var(--sub); padding: 0.45rem 0.8rem; font-size: 0.9rem; }
+	.seg button[aria-checked='true'] { background: white; color: var(--ink); font-weight: 700; box-shadow: 0 1px 2px rgb(0 0 0 / 0.08), 0 0 0 1px var(--line); }
+	.legacy { max-width: 42rem; }
+	.extras { padding-top: 1.25rem; border-top: 1px solid var(--line); }
+	.extras h2 { font-size: 1.3rem; }
+	.extras p { margin: 0.2rem 0 0; }
+	.group { display: grid; gap: 0.6rem; }
+	.group h3 { font-size: 1.1rem; }
+	.blurb { margin: 0; color: var(--sub); }
+	.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr)); gap: 1.4rem 0.9rem; margin-top: 0.4rem; }
+	.p { display: flex; flex-direction: column; gap: 0.15rem; min-width: 0; }
+	.p .im { position: relative; display: grid; place-items: center; aspect-ratio: 1; width: 100%; padding: 0; margin-bottom: 0.4rem; border: 0; border-radius: 12px; background: var(--tile); overflow: hidden; }
+	.p .im img { width: 80%; height: 80%; object-fit: contain; mix-blend-mode: multiply; transition: transform 0.25s ease-out; }
+	.p .im.sticker img { mix-blend-mode: normal; }
+	.p .im:hover img { transform: scale(1.04); }
+	.p.picked .im { box-shadow: inset 0 0 0 2px var(--red); }
+	.p.locked .im img { filter: grayscale(0.6); opacity: 0.55; }
+	.tag { position: absolute; left: 0.5rem; top: 0.5rem; display: inline-flex; align-items: center; gap: 0.25rem; padding: 0.2rem 0.55rem 0.2rem 0.45rem; border-radius: 999px; background: white; color: var(--sub); font-size: 0.75rem; box-shadow: 0 0 0 1px var(--line); }
+	.p .n, .it .n { border: 0; padding: 0; background: none; color: var(--ink); text-align: left; font-weight: 700; font-size: 0.95rem; line-height: 1.25; border-radius: 4px; }
+	.p .n:hover, .it .n:hover { text-decoration: underline; text-underline-offset: 2px; }
+	.s { font-size: 0.83rem; }
+	.s b, .ink { color: var(--ink); }
+	.warn { color: var(--red) !important; }
+	.act { margin-top: auto; padding-top: 0.6rem; }
+	.add { display: inline-flex; align-items: center; justify-content: center; width: 100%; height: 2.5rem; border: 0; background: var(--ink); color: white; font-weight: 700; font-size: 0.9rem; transition: transform 0.1s; }
+	.add:active { transform: scale(0.97); }
+	.add:disabled { opacity: 0.4; }
+	.add.ghost { background: white; color: var(--ink); box-shadow: 0 0 0 1px var(--line); }
+	.qty { display: flex; align-items: stretch; height: 2.5rem; border-radius: 999px; background: white; box-shadow: 0 0 0 1px var(--line); }
+	.qty button { flex: none; display: grid; place-items: center; width: 2.5rem; border: 0; padding: 0; background: none; color: var(--sub); }
+	.qty button:hover:not(:disabled) { color: var(--ink); background: var(--soft); }
+	.qty button:disabled { opacity: 0.3; cursor: default; }
+	.qty span { flex: 1; display: grid; place-items: center; min-width: 2rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+	.weight { font-size: 0.9rem; }
 	.weight p { margin: 0.25rem 0 0; }
-	.weight .bar { height: 6px; background: var(--tile); }
-	.weight .bar span { display: block; height: 100%; background: currentColor; opacity: 0.5; }
+	.wbar { height: 6px; border-radius: 3px; background: var(--soft); overflow: hidden; }
+	.wbar span { display: block; height: 100%; background: currentColor; opacity: 0.5; }
 	.weight.over { color: var(--red); }
-	.weight.over .bar span { opacity: 1; }
-	/* Sizes get their own line under the name. */
-	.line.sized { flex-wrap: wrap; }
-	.line.sized .add { flex-basis: 100%; justify-content: flex-start; padding-left: 4.65rem; }
-	@media (max-width: 600px) {
-		.line { flex-wrap: wrap; }
-		.add { flex-basis: 100%; justify-content: flex-start; padding-left: 4.65rem; }
+	.weight.over .wbar span { opacity: 1; }
+
+	/* Phone checkout bar */
+	.dock { position: fixed; left: 0.75rem; right: 0.75rem; bottom: 0.75rem; z-index: 5; display: flex; align-items: center; gap: 0.75rem; padding: 0.5rem 0.5rem 0.5rem 0.75rem; background: white; border-radius: 16px; box-shadow: 0 0 0 1px var(--line), 0 12px 30px -10px rgb(0 0 0 / 0.3); }
+	.stack { display: flex; flex: none; }
+	.stack .th { width: 2.25rem; height: 2.25rem; margin-right: -0.75rem; box-shadow: 0 0 0 2px white; }
+	.dt { flex: 1; min-width: 0; padding-left: 0.75rem; display: grid; line-height: 1.25; }
+	.dt small { color: var(--sub); }
+	.th { display: grid; place-items: center; width: 3.25rem; height: 3.25rem; border-radius: 10px; background: var(--tile); overflow: hidden; flex: none; }
+	.th img { width: 82%; height: 82%; object-fit: contain; mix-blend-mode: multiply; }
+
+	/* Detail card */
+	.ov { position: fixed; inset: 0; z-index: 20; display: grid; place-items: center; padding: 1rem; background: rgb(20 20 26 / 0.42); animation: fade 0.15s; }
+	@keyframes fade { from { opacity: 0; } }
+	@keyframes up { from { opacity: 0; transform: translateY(8px); } }
+	.dcard { position: relative; display: grid; grid-template-columns: 17rem 1fr; width: min(44rem, 100%); max-height: calc(100vh - 2rem); overflow: auto; background: white; border-radius: 16px; box-shadow: 0 24px 60px -12px rgb(0 0 0 / 0.4); animation: up 0.2s ease-out; }
+	.dimg { position: relative; min-height: 17rem; background: var(--tile); overflow: hidden; }
+	/* Out of flow, so a tall picture fits the box instead of stretching it. */
+	.dimg img { position: absolute; inset: 9%; width: 82%; height: 82%; object-fit: contain; mix-blend-mode: multiply; }
+	.dimg.sticker img { mix-blend-mode: normal; }
+	.dbody { display: grid; gap: 0.9rem; align-content: start; padding: 1.5rem; }
+	.dn { font-size: 1.25rem; padding-right: 2rem; }
+	.ds { font-size: 0.85rem; }
+	.dp { margin: 0.6rem 0 0.1rem; font-size: 1.5rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+	.dp span { font-size: 0.9rem; font-weight: 400; color: var(--sub); }
+	.dd { margin: 0; color: #3a3a44; font-size: 0.93rem; }
+	.dl { font-size: 0.85rem; font-weight: 700; margin-bottom: 0.4rem; }
+	.szs { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+	.szs button { position: relative; min-width: 3rem; height: 2.6rem; padding: 0 0.8rem; border: 0; border-radius: 10px; background: white; color: var(--ink); font-weight: 700; box-shadow: 0 0 0 1px var(--line); }
+	.szs button[aria-checked='true'] { background: var(--ink); color: white; box-shadow: none; }
+	.szs button.off { text-decoration: line-through; color: var(--sub); }
+	.szs i { position: absolute; top: -0.45rem; right: -0.45rem; display: grid; place-items: center; min-width: 1.15rem; height: 1.15rem; padding: 0 0.25rem; border-radius: 999px; background: var(--red); color: white; font-style: normal; font-size: 0.7rem; }
+	.drow { display: flex; gap: 0.6rem; }
+	.drow .qty { flex: 1; height: 2.75rem; }
+	.drow .qty button { width: 2.75rem; }
+	.drow .add { flex: 1; height: 2.75rem; }
+	.drow p { margin: 0; }
+	.more { color: var(--red); font-weight: 700; font-size: 0.9rem; text-decoration: none; }
+	.dx { position: absolute; top: 0.75rem; right: 0.75rem; z-index: 1; display: grid; place-items: center; width: 2rem; height: 2rem; padding: 0; border: 0; background: white; color: var(--ink); box-shadow: 0 0 0 1px var(--line); }
+
+	/* Checkout */
+	.cols { display: grid; grid-template-columns: 1fr 1fr; min-height: 100vh; }
+	.left { background: var(--soft); padding: 2.5rem max(1.75rem, calc(50vw - 34rem)) 2.5rem 3rem; display: grid; gap: 1.4rem; align-content: start; justify-items: stretch; }
+	.left > * { max-width: 28rem; width: 100%; justify-self: end; }
+	.right { padding: 2.5rem 3rem; box-shadow: -1px 0 0 var(--line); }
+	.right form { max-width: 28rem; display: grid; gap: 1.6rem; }
+	.back { justify-self: start !important; display: inline-flex; align-items: center; gap: 0.55rem; border: 0; padding: 0.2rem 0.4rem 0.2rem 0; background: none; color: var(--ink); font-size: 1rem; border-radius: 8px; }
+	.back :global(svg) { color: var(--sub); }
+	.due { font-size: 0.95rem; }
+	.due.you { margin-top: 0.25rem; }
+	.due.you b { color: var(--ink); }
+	.total { font-size: 2.2rem; font-weight: 700; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+	.items { display: grid; gap: 1rem; }
+	.it { display: grid; grid-template-columns: auto 1fr auto; gap: 0.9rem; align-items: center; }
+	.it .th { background: #ebece7; }
+	.nm2 { min-width: 0; display: grid; gap: 0.1rem; }
+	.it .s { font-size: 0.83rem; }
+	.rt { display: flex; flex-direction: column; align-items: flex-end; gap: 0.35rem; }
+	.lv { font-weight: 700; font-size: 0.9rem; font-variant-numeric: tabular-nums; }
+	.rt .qty { height: 2rem; border-radius: 8px; }
+	.rt .qty button { width: 2rem; border-radius: 8px; }
+	.chip { height: 2rem; padding: 0 0.75rem; border: 0; border-radius: 8px; background: white; color: var(--ink); font-size: 0.83rem; font-weight: 700; box-shadow: 0 0 0 1px var(--line); }
+	.rows { display: grid; gap: 0.7rem; padding-top: 1.1rem; border-top: 1px solid var(--line); font-size: 0.93rem; }
+	.rows > div { display: flex; justify-content: space-between; gap: 1rem; font-variant-numeric: tabular-nums; }
+	.rows small { display: block; font-size: 0.78rem; }
+	.rows .hc { color: #127a5c; font-weight: 700; }
+	.rows .tt { padding-top: 0.9rem; border-top: 1px solid var(--line); font-weight: 700; font-size: 1rem; }
+	.nudge { display: grid; gap: 0.6rem; padding: 0.9rem 1rem; background: #fff8e6; border-radius: 10px; font-size: 0.9rem; }
+	.nudge p { margin: 0; }
+	.haul { border-radius: 12px; overflow: hidden; }
+	.lnk.sub { color: var(--sub); font-weight: 400; font-size: 0.85rem; text-decoration: underline; }
+	.blk { display: grid; gap: 0.75rem; }
+	.blk h4 { font-size: 0.95rem; }
+	.hint { margin: 0; font-size: 0.87rem; }
+	.reason { white-space: pre-line; font-weight: 400; color: var(--sub); }
+	.two { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; }
+	.blk :global(.hint) { font-weight: 400; }
+	.me { display: flex; align-items: center; gap: 0.7rem; padding: 0.75rem 0.85rem; border-radius: 8px; box-shadow: 0 0 0 1px var(--line); }
+	.me span:last-child { display: grid; }
+	.me small { color: var(--sub); }
+	.ship-to { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; padding: 0.85rem 1rem; border-radius: 8px; box-shadow: 0 0 0 1px var(--line); }
+	.ship-to address { display: grid; font-style: normal; }
+	.btn { display: inline-flex; align-items: center; justify-content: center; justify-self: start; height: 2.5rem; padding: 0 1.1rem; border: 0; background: var(--ink); color: white; font-weight: 700; font-size: 0.9rem; }
+	.btn.ghost { background: white; color: var(--ink); box-shadow: 0 0 0 1px var(--line); }
+	.btn.big { justify-self: stretch; height: 3.25rem; border-radius: 12px; background: var(--red); font-size: 1.05rem; }
+	.btn.big:disabled { opacity: 0.55; }
+	.check { display: flex; gap: 0.65rem; align-items: flex-start; font-weight: 700; font-size: 0.92rem; cursor: pointer; }
+	.check.box { padding: 0.85rem 1rem; border-radius: 10px; background: white; box-shadow: 0 0 0 1px var(--line); }
+	.check.box:has(input:checked) { box-shadow: 0 0 0 2px var(--red); }
+	.pays { display: grid; gap: 0.7rem; padding: 1.25rem; border-radius: 14px; background: #fff5f6; box-shadow: 0 0 0 1px #ffd5dc; }
+	.pays h3 { font-size: 1.15rem; }
+	.pays em { font-style: normal; color: var(--red); }
+	.pays p { margin: 0; color: #4a4a55; font-size: 0.9rem; }
+	.submit { display: grid; gap: 0.7rem; outline: none; }
+	.submit p { margin: 0; }
+	.fine { text-align: center; color: var(--sub); font-size: 0.83rem; }
+	.cardf { padding: 0.75rem; border-radius: 10px; box-shadow: 0 0 0 1px var(--line); }
+
+	@media (max-width: 47.5rem) {
+		.bar { padding: 0.7rem 1rem; }
+		.shop { padding: 1.25rem 1rem 6.5rem; gap: 1.25rem; }
+		.intro h1 { font-size: 1.45rem; }
+		.slide { height: 8rem; }
+		.grid { grid-template-columns: 1fr 1fr; gap: 1.1rem 0.6rem; }
+		.dcard { grid-template-columns: 1fr; position: fixed; left: 0; right: 0; bottom: 0; width: 100%; max-height: 90vh; border-radius: 18px 18px 0 0; }
+		.ov { padding: 0; place-items: end stretch; }
+		.dimg { min-height: 0; height: 13rem; }
+		.cols { grid-template-columns: 1fr; }
+		.left, .right { padding: 1.25rem 1rem; box-shadow: none; }
+		.left > *, .right form { max-width: none; justify-self: stretch; }
+		.right { padding-bottom: 2.5rem; }
+		.two { grid-template-columns: 1fr; }
 	}
-	/* Hovering a row shows its details in the grey space beside the sheet, on screens wide enough for it. */
-	.line { position: relative; }
-	.peek { display: none; }
-	@media (hover: hover) and (min-width: 74rem) {
-		.peek {
-			/* Pinned beside the sheet, centred below the header, so it never runs off the screen. */
-			display: flex; flex-direction: column; gap: 0.35rem; position: fixed; z-index: 2; top: calc(50% + 2rem); transform: translateY(-50%);
-			left: calc(50% + 23.5rem); width: min(20rem, calc((100vw - 40rem) / 2 - 3.5rem)); max-height: calc(100vh - 6rem); overflow: hidden; padding: 1rem;
-			background: white; box-shadow: 0 6px 24px rgba(0, 0, 0, 0.12); pointer-events: none; font-size: 0.9rem; line-height: 1.45;
-		}
-		.peek p { margin: 0; display: -webkit-box; -webkit-line-clamp: 6; line-clamp: 6; -webkit-box-orient: vertical; overflow: hidden; }
-		.peek-img { position: relative; display: flex; align-items: center; justify-content: center; width: 100%; aspect-ratio: 4 / 3; margin-bottom: 0.4rem; background: var(--tile); }
-		.peek-img img { width: 85%; height: 85%; object-fit: contain; mix-blend-mode: multiply; }
-		.peek-img.sticker img { mix-blend-mode: normal; }
-		.peek-3d :global(.controls) { display: none; }
-		.peek-img.side { aspect-ratio: 16 / 10; overflow: hidden; margin-bottom: 0.1rem; }
-		.peek-img.side.portrait { aspect-ratio: 4 / 3; }
-		.side-label {
-			position: absolute; z-index: 1; left: 0.4rem; bottom: 0.4rem; padding: 0.1rem 0.35rem; background: white;
-			font: 0.65rem var(--mono); text-transform: uppercase; letter-spacing: 0.04em;
-		}
-		/* The hover panel shows the amount in 3D, so the row doesn't. */
-		.amount-3d { display: none; }
-		/* Once the 3D view or clip is up it replaces the photo. */
-		.peek-img:has(:global(.spin.ready)) > img { opacity: 0; }
-	}
-	/* The haul so far, pinned to the bottom left in the grey space beside the sheet (the hover details take the right). */
-	.haul-side {
-		position: fixed; z-index: 1; bottom: 1.5rem; left: 1.5rem; width: min(24rem, calc((100vw - 40rem) / 2 - 3rem));
-		max-height: calc(100vh - 7rem); overflow-y: auto; display: grid; gap: 0.6rem; padding: 1rem; background: white; font-size: 0.9rem; line-height: 1.45;
-	}
-	.haul-head { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; }
-	.haul-head button.link { font-size: 0.9rem; }
-	.haul-actions { display: flex; gap: 1rem; }
-	/* Expanded: the haul fills the window, its view as tall as the window allows. */
-	.haul-side.big {
-		z-index: 3; top: 1.5rem; right: 1.5rem; width: auto; max-height: none; overflow: hidden; grid-template-rows: auto 1fr;
-		box-shadow: 0 0 0 100vmax rgb(0 0 0 / 0.5);
-	}
-	.haul-side.big :global(.haul) { grid-template-rows: 1fr auto; min-height: 0; }
-	.haul-side.big :global(.stage) { aspect-ratio: auto; min-height: 0; }
-	.send button.link { margin-top: 0.5rem; }
-	/* Picking how many of a booklet or an item that plays a clip: the amount, stacked up in 3D, under the row. */
-	.amount-3d { flex-basis: 100%; padding-left: 4.65rem; }
-	@media (max-width: 600px) { .amount-3d { padding-left: 0; } }
-	/* The rest of a grid section (the other stickers) under its lead row: a compact grid of picture, name, add. */
-	.cells { display: grid; grid-template-columns: repeat(auto-fill, minmax(6rem, 1fr)); gap: 1rem 0.6rem; padding-top: 0.75rem; }
-	.cell { display: grid; gap: 0.35rem; align-content: start; font-size: 0.9rem; line-height: 1.3; }
-	.cell .thumb { width: 100%; height: auto; aspect-ratio: 1; position: relative; }
-	/* Out of flow, so a tall sticker fits the square instead of stretching it. */
-	.cell .thumb img { position: absolute; inset: 7.5%; }
-	.cell.picked .thumb { box-shadow: inset 0 0 0 2px var(--red); }
-	.cell .name { font-weight: 700; text-decoration: none; }
-	.cell .name:hover { text-decoration: underline; }
-	.cell .add { justify-content: flex-start; padding-left: 0; flex-basis: auto; gap: 0.3rem; }
-	.cell .add > button { height: 2rem; padding: 0 0.8rem; font-size: 0.9rem; }
-	.cell .add :global(.amounts) { gap: 0.25rem; }
-	.cell .add :global(.amounts button) { min-width: 2.2rem; height: 2rem; padding: 0 0.4rem; font-size: 0.85rem; }
-	.cell .add :global(.custom) { width: 100%; height: 2rem; }
-	.send { margin-top: 1.5rem; }
-	form { display: grid; gap: 1.25rem; }
-	form h2 { margin-bottom: 0; }
-	.sheet :global(label:not(.choice)) { font-size: 0.95rem; font-weight: 700; color: var(--dark); }
-	.sheet :global(label :is(input, select, textarea)) { font-weight: 400; }
-	button:not(.secondary):not(.link), .button { justify-self: start; padding: 0.8rem 1.4rem; font-size: 1rem; }
-	button.link { justify-self: start; font-size: 0.95rem; color: var(--dark); }
-	button.done { justify-self: start; padding: 0.7rem 1.2rem; font-size: 1rem; }
-	/* The folded address: a mailing label with an Edit link. */
-	.ship-to { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; padding: 1rem 1.25rem; background: var(--tile); }
-	.ship-to address { display: grid; margin-top: 0.25rem; font-style: normal; }
-	/* Square, bordered options; the picked one takes the red. */
-	.choice {
-		display: flex; gap: 0.75rem; align-items: flex-start; padding: 0.8rem 1rem; border: 1.5px solid var(--smoke); cursor: pointer;
-		font-size: 1rem; color: var(--dark); line-height: 1.4;
-	}
-	.choice:hover { border-color: var(--dark); }
-	.choice.on { border-color: var(--red); box-shadow: inset 0 0 0 1px var(--red); }
-	.choice input { width: auto; margin: 0.2rem 0 0; accent-color: var(--red); }
-	/* Read first, then tick: the checkbox sits under the text. */
-	.understand { display: grid; gap: 0.6rem; padding: 1rem 1.25rem; background: var(--tile); }
-	.understand p { margin: 0; }
-	.understand .choice { background: white; }
-	.pay, .submit { display: grid; gap: 0.75rem; }
-	.pay p, .submit p { margin: 0; }
-	/* Admins only: the plain sheet's one font, no mono labels. */
-	.costs th { font: inherit; text-transform: none; letter-spacing: 0; color: var(--dark); }
-	.costs :is(th, td):not(:first-child) { text-align: right; white-space: nowrap; }
-	.costs tr:last-child td { font-weight: 700; }
 </style>
