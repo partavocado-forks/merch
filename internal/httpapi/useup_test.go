@@ -479,8 +479,8 @@ func TestCatalogStockPreservesVariantWhenItemSKUMatchesVariant(t *testing.T) {
 	ctx := context.Background()
 	inbS, inbM, inbL := 94, 217, 138
 	h.wh.skus = []theseus.SKU{
-		{SKU: "Swa/Shirt/HC/S", Name: "HC S", InStock: 10, Enabled: true},
-		{SKU: "Swa/Shirt/HC/M", Name: "HC M", InStock: 0, Enabled: true},
+		{SKU: "Swa/Shirt/HC/S", Name: "HC S", InStock: 10, Enabled: true, UnitCost: "13.967"},
+		{SKU: "Swa/Shirt/HC/M", Name: "HC M", InStock: 0, Enabled: true, UnitCost: "13.8166"},
 		{SKU: "Swa/Shirt/HHw/S", Name: "Heidi S", InStock: 18, Inbound: &inbS, Enabled: true},
 		{SKU: "Swa/Shirt/HHw/M", Name: "Heidi M", InStock: -4, Inbound: &inbM, Enabled: true},
 		{SKU: "Swa/Shirt/HHw/L", Name: "Heidi L", InStock: 15, Inbound: &inbL, Enabled: true},
@@ -522,12 +522,20 @@ func TestCatalogStockPreservesVariantWhenItemSKUMatchesVariant(t *testing.T) {
 
 	var cat struct {
 		Stock map[string]struct {
-			InStock int `json:"in_stock"`
-			Inbound int `json:"inbound"`
+			InStock  int    `json:"in_stock"`
+			Inbound  int    `json:"inbound"`
+			UnitCost string `json:"unit_cost"`
 		} `json:"stock"`
 	}
 	if code := h.do(h.client(""), "GET", "/api/catalog", nil, &cat); code != 200 {
 		t.Fatalf("GET /api/catalog = %d", code)
+	}
+	// Each size carries its own unit cost; the sized item's own SKU, its cheapest size.
+	if got := cat.Stock["Swa/Shirt/HC/S"].UnitCost; got != "13.967" {
+		t.Fatalf("stock[Swa/Shirt/HC/S].unit_cost = %q, want 13.967", got)
+	}
+	if got := cat.Stock["Swa/Shirt/HC"].UnitCost; got != "13.8166" {
+		t.Fatalf("stock[Swa/Shirt/HC].unit_cost = %q, want the cheapest size 13.8166", got)
 	}
 	if got := cat.Stock["Swa/Shirt/HC"]; got.InStock != 10 {
 		t.Fatalf("stock[Swa/Shirt/HC] = %+v, want in_stock=10", got)

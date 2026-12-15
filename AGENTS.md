@@ -83,10 +83,18 @@ images on borderless `var(--tile)` (#f0f1ec, the sticker photos' own backdrop; o
 `mix-blend-mode: multiply` so white backgrounds disappear). Reuse these instead of new colors or
 rounded cards.
 
-The shop home page (`web/src/routes/+page.svelte`) is the exception: Zach wants it as simple as the old
-Fillout request forms (forms.hackclub.com/mini-magazine). It's one white column on the grey page,
-in one font and size: plain intro text, one photo, then the questions, a compact item list, shipping
-info and Submit. Keep it that simple; product pages carry the 3D views and the detail.
+The shop home page (`web/src/routes/+page.svelte`) is the exception: it works like Stripe Checkout,
+with rounded corners, soft greys and Phantom Sans, in two views. The shop has its own top bar ("For"
+purpose menu, Sign in or My requests, Checkout · N), the intro and the two photo strips, then a grid
+of product cards: "Add N" puts the first amount in the box and turns into − / + (`stepQuantity` in
+`$lib/shop`), and the picture or name opens a detail card (price each, description, sizes). Club
+items a personal request can't add are greyed out last, with "Change who it's for" (`lockedItems`).
+Phones get the purpose menu under the heading and a checkout bar along the bottom. Checkout
+(`/#request`, a history entry, so Back returns to the shop) has the order summary on the left (the
+estimated cost to send, each line at its warehouse `unit_cost`, which `/api/catalog`'s `stock` now
+carries, then "Paid for by Hack Club" and Total due; `lineCosts`, `orderSummary`) and one form on the
+right, ending in an always-open card saying what Hack Club pays, with the "I'll only ask for what
+I'll use" box, right above the button. Product pages carry the 3D views and the rest of the detail.
 The item list opens with "Start here": the Mini-Magazine, the Welcome to Hack Club postcard,
 the Haven postcard and the 11x17 Haven poster, which are what Zach most wants people to hand out. Everything else is listed
 under "Extras", grouped by kind (`SECTIONS` in `web/src/lib/sections.ts`). A section's title names
@@ -627,7 +635,7 @@ blocks landing):
 picked for printing, checked in the browser: `product`, `side`, `fit` = `bleed`, `trim`, `wrong_shape` or
 `unreadable`, `dpi`, `problem`, `warning`, `mb`), `sticker_nudge` (a club or
   event request picked more than 5 sticker designs at under 50 each and was shown the packs-of-50
-  suggestion under the stickers, with an "I understand." box (`field` `sticker_regroup_ok`) that Submit waits for:
+  suggestion in the checkout's order summary, with an "I understand." box (`field` `sticker_regroup_ok`) that Submit waits for:
   `designs`, `loose`), `verify_email` (a signed-out person pressed Submit on the filled-in form and
   is off to sign in with Hack Club to verify their email: `items`, `intl`, `purpose`, `has_note`;
   the form waits in sessionStorage, `$lib/draft`), `verify_email_back` (back signed in with that
@@ -635,7 +643,8 @@ picked for printing, checked in the browser: `product`, `side`, `fit` = `bleed`,
   `weight_limit` (abroad, the request went over the 3 lb limit while they picked; once each
   time it crosses: `over_oz`, `weight_oz`, `lines`, `country`; the meter is `data-track`
   `weight_meter` and the heaviest lines' notes `weight_heavy`), `item_hover` (mouse
-  over an item for ≥ 0.5 s), `payment_error` (a card didn't go through: `request_id`, `method` = `card` or `apple_pay`, and Stripe's `type`,
+  over an item for ≥ 0.5 s), `item_detail` (the shop's detail card opened: `item_id`, `from` = `grid`
+  or `checkout`), `checkout` (went from the shop to checkout: `from` = `bar` or `dock`, `items`), `payment_error` (a card didn't go through: `request_id`, `method` = `card` or `apple_pay`, and Stripe's `type`,
   `code`, `decline_code`; never the message), `api_error`, `js_error`, `pwa_installed`,
   `web_vital` (Core Web Vitals from the `web-vitals` library, once per page load: `metric` =
   `LCP`, `INP`, `CLS`, `FCP` or `TTFB`, `value` in ms (CLS unitless), `rating`, `nav`),

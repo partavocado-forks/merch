@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bookletStack, LAPTOP, layoutHaul, LOFT, piles, pickedLines, requestHaul, TABLE, tableCover, tall } from './haul';
+import { bookletStack, LAPTOP, layoutHaul, LOFT, piles, requestHaul, TABLE, tableCover, tall } from './haul';
 import { PIN_GAP_IN, PIN_PILE_H } from './pin';
 import { PAIR_IN } from './socks';
 import { PHONE } from './scale';
@@ -219,14 +219,6 @@ describe('bound booklets', () => {
 			expect(Math.abs(b.dz)).toBeLessThanOrEqual(0.1);
 			expect(Math.abs(b.yaw)).toBeLessThanOrEqual(0.05);
 		}
-	});
-});
-
-describe('pickedLines', () => {
-	it('shows the amount picked, or the smallest quick pick before anything is picked', () => {
-		const mini: Item = { ...mag, quick_picks: [5, 10, 25, 50, 100], max_per_request: 100 };
-		expect(pickedLines(mini, 25)).toEqual([{ item: mini, quantity: 25 }]);
-		expect(pickedLines(mini, 0)).toEqual([{ item: mini, quantity: 5 }]);
 	});
 });
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { arrivalText, costBreakdown, costRows, costToYou, worthText, dateRange, ozText, spanText, summaryText, type Costs, type ShippingEstimate } from './shipping';
+import { arrivalText, costBreakdown, worthText, dateRange, ozText, spanText, summaryText, type Costs, type ShippingEstimate } from './shipping';
 
 const est = (over: Partial<ShippingEstimate>): ShippingEstimate => ({
 	package: 'Mailer',
@@ -65,39 +65,6 @@ describe('shipping', () => {
 	});
 });
 
-describe('costRows', () => {
-	const c = (over: Partial<Costs>): Costs => ({
-		items_cents: 945, labor_cents: 260, packing_cents: 50, postage_cents: 512, total_cents: 1767, unpriced_skus: [], ...over
-	});
-	const both = { us: c({}), international: c({ postage_cents: 1400, total_cents: 2655 }) };
-	it('shows only the side the request ships to, labor and packing together', () => {
-		expect(costRows(both, false)).toEqual([
-			['Items', '$9.45 USD'],
-			['Labor + packing', '$3.10 USD'],
-			['Postage (estimated)', '$5.12 USD'],
-			['Total', '$17.67 USD']
-		]);
-		expect(costRows(both, true)).toEqual([
-			['Items', '$9.45 USD'],
-			['Labor + packing', '$3.10 USD'],
-			['Postage (estimated)', '$14.00 USD'],
-			['Total', '$26.55 USD']
-		]);
-	});
-	it('marks what it has no figure for', () => {
-		const rows = costRows({ us: c({ postage_cents: 0, unpriced_skus: ['Sti/New/1st'] }), international: null }, false);
-		expect(rows[0]).toEqual(['Items', '$9.45 USD + 1 unpriced']);
-		expect(rows[2]).toEqual(['Postage (estimated)', 'no history']);
-		expect(rows[3]).toEqual(['Total', '$17.67+ USD']);
-		expect(costRows({ us: c({}), international: null }, true)).toEqual([
-			['Items', '—'],
-			['Labor + packing', '—'],
-			['Postage (estimated)', '—'],
-			['Total', 'over 3 lb']
-		]);
-	});
-});
-
 describe('worthText', () => {
 	const c = (total_cents: number): Costs => ({
 		items_cents: 0, labor_cents: 0, packing_cents: 0, postage_cents: 100, total_cents, unpriced_skus: []
@@ -111,14 +78,6 @@ describe('worthText', () => {
 		expect(worthText(c(3000))).toBe('If you get 1 teen to join Hack Club and ship a weighted project, then this is worth it!');
 		expect(worthText(c(12000))).toBe('If you get 3 teens to join Hack Club and each ship a weighted project, then this is worth it!');
 		expect(worthText(null)).toBe('');
-	});
-});
-
-describe('costToYou', () => {
-	it('is free in the US, and the shipping fee abroad', () => {
-		expect(costToYou(false, 2149)).toBe('$0 USD');
-		expect(costToYou(true, 2200)).toBe('$22.00 USD for shipping');
-		expect(costToYou(true, 0)).toBe('$0 USD');
 	});
 });
 

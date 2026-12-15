@@ -264,14 +264,16 @@ func TestBackorderedItemsWaitForRestock(t *testing.T) {
 
 	var cat struct {
 		Stock map[string]struct {
-			InStock int `json:"in_stock"`
-			Inbound int `json:"inbound"`
+			InStock  int    `json:"in_stock"`
+			Inbound  int    `json:"inbound"`
+			UnitCost string `json:"unit_cost"`
 		} `json:"stock"`
 	}
 	if code := h.do(h.client(""), "GET", "/api/catalog", nil, &cat); code != 200 {
 		t.Fatalf("catalog = %d", code)
 	}
-	if st := cat.Stock["Pri/Hav/4x6/1st"]; st.InStock != -503 || st.Inbound != 15000 {
+	// The shop prices each line at the warehouse's unit cost (what Hack Club pays per item).
+	if st := cat.Stock["Pri/Hav/4x6/1st"]; st.InStock != -503 || st.Inbound != 15000 || st.UnitCost != "0.05" {
 		t.Fatalf("haven stock = %+v (all %+v)", st, cat.Stock)
 	}
 	if _, ok := cat.Stock["Pri/Wel/4x6/1st"]; !ok {

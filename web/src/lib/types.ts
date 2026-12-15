@@ -78,7 +78,7 @@ export type Catalog = {
 };
 
 // in_stock goes below zero when requests wait on a restock; inbound is what's on order.
-export type SkuStock = { in_stock: number; inbound: number };
+export type SkuStock = { in_stock: number; inbound: number; unit_cost?: string }; // unit_cost: dollars per unit; absent = unpriced
 
 export type Address = {
 	first_name: string;

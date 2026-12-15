@@ -1,7 +1,6 @@
 // "Everything you're about to get": each line of the request as a pile at true
 // size (inches), as tall as its count makes it, laid out on a table next to a
 // phone for scale. haul3d.ts draws it; this is the geometry, kept pure for tests.
-import { presetQuantities } from './cart';
 import { foldedSize, panelU } from './fold';
 import { isBooklet, isTrifold, shipsWith, thumbnail } from './items';
 import { sheetThickness } from './paper';
@@ -77,11 +76,6 @@ export function bookletStack(count: number, step: number): StackedBooklet[] {
 		y: i * step, dx: wobble(i, 1) * 0.08, dz: wobble(i, 2) * 0.08, yaw: wobble(i, 3) * 0.04
 	}));
 }
-
-/** One item's line for a quantity preview: the amount picked, or the smallest quick pick before anything is. */
-export const pickedLines = (item: Item, inCart: number): HaulLine[] => [
-	{ item, quantity: inCart > 0 ? inCart : (presetQuantities(item)[0] ?? 1) }
-];
 
 /** Expands each line with whatever its item always ships with (e.g. the magazine's intro card). */
 export function withIncludes(lines: HaulLine[], includes: Item[] = []): HaulLine[] {
