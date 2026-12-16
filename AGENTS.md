@@ -1052,18 +1052,15 @@ A scheduled agent (about every 3 hours) reviews pending requests through `/api/a
   then box a squashable plush as a rigid 3D object. The plushie's model was made 2026-10-23 from
   photos: a Hunyuan3D-2mv shape from a real front photo plus generated side and back views, white
   fabric with the eyes, nostrils and mouth projected from the real photo, 188 KB as a meshopt GLB.
-  Shop grid tiles (`web/src/lib/Tile3D.svelte`) show the same 3D views without the phone, still
-  until touched. Tiles and the small request pile (`Haul3D` `compact`) mark their canvas
-  `data-gl="shared"`: `createStage` (`paper3d.ts`) draws them all through one WebGL renderer and
-  copies each frame onto the tile's 2D canvas, so hovering down the list doesn't make a context,
-  compile shaders and build the environment for every row. Measured on 30 hovers: dropped frames
-  went from 18–23% to 7%, and main-thread blocking from 3.1–4.7 s to 0.7–1.0 s. Give any new
-  view that comes and goes with hovers or scrolling the same attribute.
-  Tiles: hover or drag turns prints and stickers, and booklets flip through on hover.
-  `clip` (an MP4, GIF or photo URL, set on the admin Items tab) replaces the tile's 3D view with a
-  real-world loop that plays on hover, or a still photo; the Mini-Magazine uses a loop, and the red
-  T-shirt shows a photo of someone wearing it. A still photo gives way to the item's 3D view on hover
-  (the shop's hover peek shows the T-shirts in 3D).
+  The small request pile (`Haul3D` `compact`) marks its canvas
+  `data-gl="shared"`: `createStage` (`paper3d.ts`) draws such views through one WebGL renderer and
+  copies each frame onto the view's 2D canvas, so views that come and go don't each make a context,
+  compile shaders and build the environment for every one. Measured on 30 hovers of the old shop
+  tiles: dropped frames went from 18–23% to 7%, and main-thread blocking from 3.1–4.7 s to
+  0.7–1.0 s. Give any new view that comes and goes with hovers or scrolling the same attribute.
+  `items.clip` (an MP4, GIF or photo URL, set on the admin Items tab) was the old shop tile's
+  real-world loop or photo; the Stripe-style shop (2026-12) shows product photos instead, so
+  nothing displays it now.
 - **Link previews** (Slack, iMessage, X): `web/src/app.html` holds the site's share tags between
   `<!-- share -->` markers, using `web/static/og-7c1fe922.jpg` (1200x630 static JPEG of the
   Mini-Magazine cover, "we are teenagers around the world who make cool things": the item's
