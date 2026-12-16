@@ -120,6 +120,14 @@ func TestItems(t *testing.T) {
 	if _, err := s.UpdateItem(ctx, swag.Item{ID: 999, SKU: "x", Name: "x", MaxPerRequest: 1}); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("missing item err = %v", err)
 	}
+	if upd.Step != 1 {
+		t.Fatalf("step defaults to 1 (any amount), got %d", upd.Step)
+	}
+	upd.Step = 5
+	if got, err := s.UpdateItem(ctx, upd); err != nil || got.Step != 5 {
+		t.Fatalf("step = %d, %v", got.Step, err)
+	}
+	upd.Step = 1
 	if upd.StaffMaxPerRequest != nil {
 		t.Fatalf("staff limit defaults to none, got %d", *upd.StaffMaxPerRequest)
 	}

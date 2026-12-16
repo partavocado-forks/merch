@@ -20,16 +20,34 @@ export function packQuantities(packs: string, max: number): number[] {
 	return out;
 }
 
+/** An item's step ("Comes in multiples of" on the admin Items tab); 1 = any amount. Mirrors swag.Item.Step. */
+export const stepOf = (item: Item): number => Math.max(item.step ?? 1, 1);
+
+/** Every amount one line of the item can be, ascending: within its limits, a pack size if it comes in packs, and a multiple of its step. */
+export function allowedQuantities(item: Item): number[] {
+	const step = stepOf(item);
+	const all = item.packs ? packQuantities(item.packs, item.max_per_request) : Array.from({ length: item.max_per_request }, (_, i) => i + 1);
+	return all.filter((q) => q >= item.min_per_request && q % step === 0);
+}
+
 /** The quantities to offer for an item (0 = none), or undefined when any count up to the max is fine. */
 export const quantityOptions = (item: Item): number[] | undefined =>
-	item.packs ? [0, ...packQuantities(item.packs, item.max_per_request)] : undefined;
+	item.packs || stepOf(item) > 1 ? [0, ...allowedQuantities(item)] : undefined;
 
 /** The quick-pick amounts shown after "Add": the item's own list when it has one, set amounts for postcards, the first few pack sizes for other packs, or round counts up to the max. */
+const ROUND = [1, 2, 3, 5, 10, 15, 20, 25, 30, 50, 100, 150, 200, 250, 300, 500, 1000, 1500, 2000, 2500, 5000];
+
 export function presetQuantities(item: Item): number[] {
 	// Set on the admin Items tab (e.g. 1, 3, 5, 10 for the full-size magazine).
-	if (item.quick_picks.length) return item.quick_picks.filter((q) => q >= item.min_per_request && q <= item.max_per_request);
+	if (item.quick_picks.length) return item.quick_picks.filter((q) => q >= item.min_per_request && q <= item.max_per_request && q % stepOf(item) === 0);
 	// Postcards: the amounts people actually ask for (all of them valid pack sizes).
-	if (item.packs === 'postcard') return [5, 10, 25, 50, 100].filter((q) => q <= item.max_per_request);
+	if (item.packs === 'postcard') return [5, 10, 25, 50, 100].filter((q) => q <= item.max_per_request && q % stepOf(item) === 0);
+	if (stepOf(item) > 1) {
+		// Round multiples (25, 50, 100), else the first few.
+		const allowed = allowedQuantities(item);
+		const round = allowed.filter((q) => ROUND.includes(q));
+		return (round.length >= 2 ? round : allowed).slice(0, 6);
+	}
 	if (item.packs) return packQuantities(item.packs, item.max_per_request).slice(0, 6);
 	const min = item.min_per_request;
 	const round = [1, 2, 3, 5, 10, 15, 20, 25, 50, 100].filter((q) => q > min && q <= item.max_per_request);
@@ -39,7 +57,7 @@ export function presetQuantities(item: Item): number[] {
 /** Snaps a pack quantity to the largest allowed size not above it; below the smallest pack rounds up to it. */
 function snapPack(item: Item, q: number): number {
 	if (q <= 0) return 0;
-	const sizes = packQuantities(item.packs, item.max_per_request);
+	const sizes = allowedQuantities(item);
 	return sizes.filter((s) => s <= Math.max(q, sizes[0] ?? 0)).at(-1) ?? 0;
 }
 
@@ -48,7 +66,7 @@ export function setQuantity(cart: Cart, item: Item, qty: number): Cart {
 	let n = Math.max(Math.floor(qty) || 0, 0);
 	// Below the item's minimum: adding goes up to it, stepping down from it takes the item out.
 	if (n > 0 && n < item.min_per_request) n = (cart[item.id] ?? 0) > n ? 0 : item.min_per_request;
-	const q = item.packs ? snapPack(item, n) : Math.min(n, item.max_per_request);
+	const q = item.packs || stepOf(item) > 1 ? snapPack(item, n) : Math.min(n, item.max_per_request);
 	if (q === 0) delete next[item.id];
 	else next[item.id] = q;
 	return next;
@@ -61,7 +79,8 @@ export function setSizeQuantity(cart: Cart, sizes: Sizes, item: Item, sku: strin
 	const mine = { ...sizes[item.id] };
 	delete mine[sku];
 	const others = Object.values(mine).reduce((a, b) => a + b, 0);
-	const q = Math.min(Math.max(Math.floor(qty) || 0, 0), Math.max(item.max_per_request - others, 0));
+	const step = stepOf(item);
+	const q = Math.floor(Math.min(Math.max(Math.floor(qty) || 0, 0), Math.max(item.max_per_request - others, 0)) / step) * step;
 	if (q > 0) mine[sku] = q;
 	const nextSizes = { ...sizes, [item.id]: mine };
 	const nextCart = { ...cart, [item.id]: others + q };
@@ -174,6 +193,7 @@ export function quantityProblem(item: Item, q: number): string {
 	if (q > item.max_per_request) return `At most ${item.max_per_request} per request.`;
 	if (q < item.min_per_request) return `At least ${item.min_per_request} per request.`;
 	if (item.packs && !packQuantity(item.packs, q)) return PACK_RULES[item.packs] ?? 'That amount isn’t a pack size.';
+	if (q % stepOf(item)) return `These come in multiples of ${stepOf(item)}.`;
 	return '';
 }
 

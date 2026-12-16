@@ -1,7 +1,7 @@
 // The request form's shop and checkout: what a purpose can't add yet, the −/+ steps,
 // and what each line and the whole box cost Hack Club to send.
 import { formatCents } from './api';
-import { packQuantities, presetQuantities } from './cart';
+import { allowedQuantities, presetQuantities, stepOf } from './cart';
 import { displayItems, type ResolvedLine, type Stock } from './fallback';
 import { formatUnitCost } from './items';
 import type { Costs } from './shipping';
@@ -18,11 +18,22 @@ export function lockedItems(items: Item[], purpose: Purpose | '', stock?: Stock)
 /** The amount after one tap of − or +: the next quick pick or pack size up to the limit, and
  * 0 (out of the box) below the smallest. cart.setQuantity still checks the result. */
 export function stepQuantity(item: Item, current: number, dir: 1 | -1): number {
-	const steps = [...new Set([...presetQuantities(item), ...(item.packs ? packQuantities(item.packs, item.max_per_request) : [item.max_per_request])])]
-		.filter((q) => q >= item.min_per_request && q <= item.max_per_request)
+	// Items in packs or multiples go one allowed amount at a time; others jump between quick picks.
+	const fixed = item.packs || stepOf(item) > 1;
+	const allowed = allowedQuantities(item);
+	const steps = [...new Set([...presetQuantities(item), ...(fixed ? allowed : [item.max_per_request])])]
+		.filter((q) => q >= item.min_per_request && q <= item.max_per_request && (!fixed || allowed.includes(q)))
 		.sort((a, b) => a - b);
 	if (dir > 0) return steps.find((q) => q > current) ?? current;
 	return steps.filter((q) => q < current).at(-1) ?? 0;
+}
+
+/** A typed amount rounded to the nearest one the item allows (its packs, step and limits); the
+ * lower one on a tie. 0 stays 0 (out of the box). */
+export function nearestQuantity(item: Item, typed: number): number {
+	const n = Math.floor(typed) || 0;
+	if (n <= 0) return 0;
+	return allowedQuantities(item).reduce((best, q) => (!best || Math.abs(q - n) < Math.abs(best - n) ? q : best), 0);
 }
 
 /** One unit's warehouse cost ("13.8166" dollars) as a price: "$13.82", or every digit

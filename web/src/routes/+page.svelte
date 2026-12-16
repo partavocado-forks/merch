@@ -9,8 +9,8 @@
 	import { backorderNote, shortNote, soldOut } from '$lib/backorder';
 	import { applyPlace } from '$lib/addressSearch';
 	import { bag, setCart, setNeed, setPurpose, setSizes } from '$lib/bag.svelte';
-	import { cartLines, emptyCart, setQuantity, setSizeQuantity, sizeLabel, sizesSummary, stickerNudge, totalQuantity } from '$lib/cart';
-	import { lineCosts, lockedItems, orderSummary, priceText, stepQuantity } from '$lib/shop';
+	import { cartLines, emptyCart, quantityProblem, setQuantity, setSizeQuantity, sizeLabel, sizesSummary, stepOf, stickerNudge, totalQuantity } from '$lib/cart';
+	import { lineCosts, lockedItems, nearestQuantity, orderSummary, priceText, stepQuantity } from '$lib/shop';
 	import { feeTooltip, galleryRows, roughFee } from '$lib/gallery';
 	import { clearDraft, readDraft, resumeAddress, resumeStep, saveDraft, VERIFY_EMAIL_URL, verifyEmailProps } from '$lib/draft';
 	import { clipKind, itemPath, thumbnail } from '$lib/items';
@@ -259,15 +259,30 @@
 	}
 
 	const setAmount = (item: Item, n: number) => setCart(setQuantity(cart, item, n));
-	// One tap of − or +: the next quick pick or pack size ($lib/shop).
-	const step = (item: Item, dir: 1 | -1) => setAmount(item, stepQuantity(item, cart[item.id] ?? 0, dir));
-	// One more or one fewer of a size; the item's limit counts every size, and out-of-stock sizes only go down.
+	// Why the last typed amount changed (its packs, multiple or limit), shown under that item's stepper.
+	let rounded = $state<{ id: number; text: string } | null>(null);
+	// One tap of − or +: the next quick pick, pack size or multiple ($lib/shop).
+	const step = (item: Item, dir: 1 | -1) => ((rounded = null), setAmount(item, stepQuantity(item, cart[item.id] ?? 0, dir)));
+	// A typed amount (for big orders), rounded to the nearest one the item allows, saying why.
+	function typeAmount(item: Item, n: number) {
+		const q = nearestQuantity(item, n);
+		rounded = q && q !== Math.floor(n) ? { id: item.id, text: `Rounded to ${q}. ${quantityProblem(item, Math.floor(n))}` } : null;
+		setAmount(item, q);
+	}
+	// One more (or one more multiple) of a size, or one fewer; the item's limit counts every size, and out-of-stock sizes only go down.
 	function stepSize(item: Item, sku: string, dir: 1 | -1) {
+		rounded = null;
 		const mine = sizes[item.id] ?? {};
 		const total = Object.values(mine).reduce((a, b) => a + b, 0);
 		const off = catalog ? disabledSizes(item, catalog.items, catalog.stock, purpose).has(sku) : false;
-		if (dir > 0 && (total >= item.max_per_request || off)) return;
-		setSize(item, sku, Math.max(0, (mine[sku] ?? 0) + dir));
+		if (dir > 0 && (total + stepOf(item) > item.max_per_request || off)) return;
+		setSize(item, sku, Math.max(0, (mine[sku] ?? 0) + dir * stepOf(item)));
+	}
+	// A typed amount of one size: setSizeQuantity keeps it a multiple and within the limit.
+	function typeSize(item: Item, sku: string, n: number) {
+		setSize(item, sku, n);
+		const got = bag.sizes[item.id]?.[sku] ?? 0;
+		rounded = got && got !== Math.floor(n) ? { id: item.id, text: `Rounded to ${got}.${stepOf(item) > 1 ? ` These come in multiples of ${stepOf(item)}.` : ` At most ${item.max_per_request} per request.`}` } : null;
 	}
 
 	// The form as they left it to verify their email. Back signed in, US requests send themselves;
@@ -378,10 +393,18 @@
 {/snippet}
 
 <!-- − amount +, the number centered between two drawn icons. -->
-{#snippet stepper(value: number, label: string, onstep: (dir: 1 | -1) => void, atMost = false)}
+<!-- The number is a field too, so a big order (500 flyers) can be typed instead of tapped. -->
+{#snippet stepper(value: number, label: string, onstep: (dir: 1 | -1) => void, atMost = false, onset?: (n: number) => void)}
 	<div class="qty" role="group" aria-label={label}>
 		<button type="button" aria-label="Fewer" onclick={() => onstep(-1)}>{@render icon('M2 6h8')}</button>
-		<span aria-live="polite">{value}</span>
+		{#if onset}
+			<input class="qn" name="quantity" type="text" inputmode="numeric" pattern="[0-9]*" aria-label="Amount" value={value}
+				onfocus={(e) => e.currentTarget.select()}
+				onkeydown={(e) => e.key === 'Enter' && (e.preventDefault(), e.currentTarget.blur())}
+				onchange={(e) => { const el = e.currentTarget; onset(Number(el.value.replace(/\D/g, '')) || 0); el.value = String(value); }} />
+		{:else}
+			<span aria-live="polite">{value}</span>
+		{/if}
 		<button type="button" aria-label="More" disabled={atMost} onclick={() => onstep(1)}>{@render icon('M2 6h8M6 2v8')}</button>
 	</div>
 {/snippet}
@@ -568,11 +591,12 @@
 				{:else if isOut && !q}
 					<!-- Nothing to add: the note under its name says it's out of stock. -->
 				{:else if q}
-					{@render stepper(q, `How many ${item.name}`, (d) => step(item, d), stepQuantity(item, q, 1) === q)}
+					{@render stepper(q, `How many ${item.name}`, (d) => step(item, d), stepQuantity(item, q, 1) === q, (n) => typeAmount(item, n))}
 				{:else}
 					<button type="button" class="add" onclick={() => step(item, 1)}>Add {stepQuantity(item, 0, 1)}</button>
 				{/if}
 			</div>
+			{#if rounded?.id === item.id && !detailItem}<span class="s warn" role="status">{rounded.text}</span>{/if}
 		{/if}
 	</div>
 {/snippet}
@@ -630,17 +654,18 @@
 							<p class="ds warn">Out of stock.</p>
 						{:else if q}
 							{#if item.variants.length}
-								{@render stepper(q, `How many ${item.name}, size ${sizeLabel(item, size)}`, (d) => stepSize(item, size, d), off.has(size))}
+								{@render stepper(q, `How many ${item.name}, size ${sizeLabel(item, size)}`, (d) => stepSize(item, size, d), off.has(size), (n) => typeSize(item, size, n))}
 							{:else}
-								{@render stepper(q, `How many ${item.name}`, (d) => step(item, d), stepQuantity(item, q, 1) === q)}
+								{@render stepper(q, `How many ${item.name}`, (d) => step(item, d), stepQuantity(item, q, 1) === q, (n) => typeAmount(item, n))}
 							{/if}
 							<button type="button" class="add" onclick={() => (detail = null)}>Done</button>
 						{:else if item.variants.length}
-							<button type="button" class="add" disabled={off.has(size)} onclick={() => stepSize(item, size, 1)}>Add 1 · size {sizeLabel(item, size)}</button>
+							<button type="button" class="add" disabled={off.has(size)} onclick={() => stepSize(item, size, 1)}>Add {stepOf(item)} · size {sizeLabel(item, size)}</button>
 						{:else}
 							<button type="button" class="add" onclick={() => step(item, 1)}>Add {stepQuantity(item, 0, 1)}</button>
 						{/if}
 					</div>
+					{#if rounded?.id === item.id}<p class="ds warn" role="status">{rounded.text}</p>{/if}
 					{#if q && each}
 						{@const unit = Number(catalog?.stock?.[size || item.sku]?.unit_cost ?? catalog?.stock?.[item.sku]?.unit_cost)}
 						<div class="ds">{q} in your box{item.variants.length ? ` in size ${sizeLabel(item, size)}` : ''}{Number.isFinite(unit) ? ` · ${formatCents(Math.round(unit * q * 100))}` : ''}</div>
@@ -679,13 +704,14 @@
 							<div class="nm2">
 								<button type="button" class="n" onclick={() => openDetail(head, 'checkout')}>{l.item.name}</button>
 								<div class="s">{l.size ? `Size ${l.size}` : ''}{l.size && l.each ? ' · ' : ''}{l.each ? `${l.each} each` : ''}</div>
+								{#if rounded?.id === head.id && !detailItem}<div class="s warn" role="status">{rounded.text}</div>{/if}
 							</div>
 							<div class="rt">
 								<span class="lv">{l.totalCents != null ? formatCents(l.totalCents) : ''}</span>
 								{#if head.variants.length || head.id !== l.item.id}
 									<button type="button" class="chip" onclick={() => openDetail(head, 'checkout')}>{l.quantity} · Change</button>
 								{:else}
-									{@render stepper(l.quantity, `How many ${l.item.name}`, (d) => step(head, d), stepQuantity(head, l.quantity, 1) === l.quantity)}
+									{@render stepper(l.quantity, `How many ${l.item.name}`, (d) => step(head, d), stepQuantity(head, l.quantity, 1) === l.quantity, (n) => typeAmount(head, n))}
 								{/if}
 							</div>
 						</div>
@@ -931,6 +957,10 @@
 	.qty button:hover:not(:disabled) { color: var(--ink); background: var(--soft); }
 	.qty button:disabled { opacity: 0.3; cursor: default; }
 	.qty span { flex: 1; display: grid; place-items: center; min-width: 2rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+	/* The typed amount sits exactly where the number did: same box, centered both ways, no field chrome. */
+	.qty .qn { flex: 1; min-width: 2rem; width: 0; height: 100%; margin: 0; padding: 0; border: 0; border-radius: 6px; background: none; box-shadow: none;
+		font: inherit; font-weight: 700; font-variant-numeric: tabular-nums; line-height: normal; color: inherit; text-align: center; }
+	.qty .qn:focus { outline: none; background: var(--soft); }
 	.weight { font-size: 0.9rem; }
 	.weight p { margin: 0.25rem 0 0; }
 	.wbar { height: 6px; border-radius: 3px; background: var(--soft); overflow: hidden; }

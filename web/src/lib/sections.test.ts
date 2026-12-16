@@ -132,6 +132,9 @@ describe('tileFact', () => {
 		expect(tileFact({ ...mini, packs: 'fives', binding: 'staple', pages: Array(12).fill('p') })).toBe('12 pages · in fives');
 		expect(tileFact({ ...welcome, packs: 'postcard', width_in: 6, height_in: 4 })).toBe('6×4 in · in fives');
 		expect(tileFact({ ...poster, width_in: 11, height_in: 17 })).toBe('11×17 in');
+		// A step set on the admin Items tab says the multiple, in place of the pack's.
+		expect(tileFact({ ...poster, width_in: 8.5, height_in: 11, step: 25 })).toBe('8.5×11 in · in 25s');
+		expect(tileFact({ ...welcome, packs: 'postcard', width_in: 6, height_in: 4, step: 10 })).toBe('6×4 in · in 10s');
 		// A 3D model's fact is how tall it stands.
 		expect(tileFact({ ...shirt, sku: 'Swa/HC/Plu/Orp', model: 'orpheus.glb', width_in: 8, height_in: 10 })).toBe('10 in tall');
 		expect(tileFact({ ...poster, width_in: 11, height_in: 17, min_per_request: 2 })).toBe('11×17 in · at least 2');

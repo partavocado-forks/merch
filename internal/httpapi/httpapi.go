@@ -1313,6 +1313,12 @@ func validItem(it swag.Item) string {
 		return "min_per_request can't be more than max_per_request"
 	case it.StaffMaxPerRequest != nil && *it.StaffMaxPerRequest < it.MaxPerRequest:
 		return "staff_max_per_request can't be less than max_per_request"
+	case it.Step < 0:
+		return "step can't be negative"
+	case it.Step > it.MaxPerRequest:
+		return "step can't be more than max_per_request"
+	case it.Step > 1 && it.UseUpFirst != nil:
+		return "an item that uses up another first comes in any amount (step 1): its requests split across tiers"
 	case badQuickPicks(it) != "":
 		return badQuickPicks(it)
 	case it.MaxPerUser != nil && *it.MaxPerUser < 0:
@@ -1788,6 +1794,8 @@ func badQuickPicks(it swag.Item) string {
 		switch {
 		case q < max(it.MinPerRequest, 1) || q > it.MaxFor(swag.PurposeStaff):
 			return "quick pick " + strconv.Itoa(q) + " is outside the item's limits"
+		case it.Step > 1 && q%it.Step != 0:
+			return "quick pick " + strconv.Itoa(q) + " isn't a multiple of " + strconv.Itoa(it.Step)
 		case it.Packs != "" && !swag.PackQuantity(it.Packs, q):
 			return "quick pick " + strconv.Itoa(q) + " isn't a pack size (" + swag.PackSizes(it.Packs) + ")"
 		case i > 0 && q <= it.QuickPicks[i-1]:
