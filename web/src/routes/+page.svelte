@@ -37,6 +37,7 @@
 	import Haul3D from '$lib/Haul3D.svelte';
 	import { blockerMessage, problemItemId, submitBlockedProps, submitBlockers, type SubmitBlocker } from '$lib/submit';
 	import { thumb } from '$lib/thumb';
+	import { pickLogo, type Logo } from '$lib/logo';
 	import { track } from '$lib/track';
 	import { heavyNote, tooHeavy, weightCrossing, weightLimitProps, weightMeter, type TooHeavy } from '$lib/weight';
 	import type { Address, Classroom, Catalog, Item, Purpose, SwagRequest } from '$lib/types';
@@ -76,8 +77,13 @@
 	// The server's 3 lb refusal, with its weights, for the meter over the list.
 	let heavy = $state<TooHeavy | null>(null);
 
+	// A different Hack Club Slack icon as the logo on each page load; the red "h" until it loads.
+	let logo = $state<Logo | null>(null);
+	let logoReady = $state(false);
+
 	onMount(async () => {
 		api.get<ShippingSummary>('/api/shipping').then((s) => (summary = s), () => {});
+		api.get<{ logos: Logo[] }>('/api/logos').then((r) => (logo = pickLogo(r.logos, Math.random())), () => {});
 		try {
 			catalog = await api.get<Catalog>('/api/catalog');
 			const normalized = switchPurposeCart(bag.cart, bag.sizes, catalog.items, bag.purpose, bag.purpose, catalog.stock);
@@ -388,6 +394,14 @@
 		else menu = '';
 	}} />
 
+<!-- The logo: today's Slack icon once it has loaded, else the red "h". -->
+{#snippet brandMark()}
+	<span class="logo" class:icon={logoReady} title={logo?.name}>
+		{#if logo}<img {...thumb(logo.url, { w: 28, h: 28 })} alt="" onload={() => (logoReady = true)} onerror={() => (logo = null)} />{/if}
+		{#if !logoReady}h{/if}
+	</span>
+{/snippet}
+
 {#snippet icon(d: string, s = 12)}
 	<svg width={s} height={s} viewBox="0 0 12 12" fill="none" aria-hidden="true"><path {d} stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" /></svg>
 {/snippet}
@@ -437,7 +451,7 @@
 <div class="store" class:co={checkout}>
 	{#if !checkout}
 		<header class="bar">
-			<a class="brand" href="/"><span class="logo">h</span><span class="nm">Hack Club Merch</span></a>
+			<a class="brand" href="/">{@render brandMark()}<span class="nm">Hack Club Merch</span></a>
 			<span class="sp"></span>
 			{#if open && !narrow.current}{@render purposeMenu('bar')}{/if}
 			{#if session.me?.roles.admin}<a class="acct" href="/admin">Admin</a>{/if}
@@ -680,7 +694,7 @@
 {#snippet checkoutPage()}
 	<div class="cols">
 		<section class="left" aria-label="Order summary">
-			<button type="button" class="back" data-track="checkout_back" onclick={closeCheckout}>{@render icon('M7.5 2.5 4 6l3.5 3.5')}<span class="logo">h</span><b>Hack Club Merch</b></button>
+			<button type="button" class="back" data-track="checkout_back" onclick={closeCheckout}>{@render icon('M7.5 2.5 4 6l3.5 3.5')}{@render brandMark()}<b>Hack Club Merch</b></button>
 			{#if count === 0}
 				<p class="muted">Your box is empty. <button type="button" class="lnk" onclick={closeCheckout}>Add swag</button></p>
 			{:else}
@@ -871,7 +885,11 @@
 	/* Top bar */
 	.bar { position: sticky; top: 0; z-index: 6; display: flex; align-items: center; gap: 0.6rem; padding: 0.8rem 1.75rem; background: white; box-shadow: 0 1px 0 var(--line); }
 	.brand { display: flex; align-items: center; gap: 0.6rem; text-decoration: none; font-weight: 700; white-space: nowrap; }
-	.logo { width: 1.65rem; height: 1.65rem; border-radius: 6px; background: var(--red); color: white; display: grid; place-items: center; font-weight: 700; font-size: 1rem; flex: none; }
+	.logo { position: relative; overflow: hidden; width: 1.65rem; height: 1.65rem; border-radius: 6px; background: var(--red); color: white; display: grid; place-items: center; font-weight: 700; font-size: 1rem; flex: none; }
+	.logo.icon { background: none; }
+	/* Loads hidden behind the "h", then takes its place. */
+	.logo img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; }
+	.logo.icon img { opacity: 1; }
 	.av { width: 1.6rem; height: 1.6rem; border-radius: 50%; background: #ffe3e7; color: var(--red); display: grid; place-items: center; font-weight: 700; font-size: 0.75rem; flex: none; }
 	.acct { display: inline-flex; align-items: center; gap: 0.5rem; height: 2.25rem; padding: 0 0.75rem 0 0.25rem; border-radius: 999px; text-decoration: none; font-weight: 700; font-size: 0.87rem; white-space: nowrap; }
 	.acct:not(:has(.av)) { padding: 0 0.9rem; }

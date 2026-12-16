@@ -24,6 +24,7 @@ import (
 	"github.com/hackclub/merch/internal/loops"
 	"github.com/hackclub/merch/internal/places"
 	"github.com/hackclub/merch/internal/printpo"
+	"github.com/hackclub/merch/internal/shrimp"
 	"github.com/hackclub/merch/internal/slackdm"
 	"github.com/hackclub/merch/internal/store"
 	"github.com/hackclub/merch/internal/stripe"
@@ -71,6 +72,11 @@ func run(log *slog.Logger) error {
 		images = cdn.New(cfg.CDNBaseURL, cfg.CDNAPIKey, nil)
 	} else {
 		log.Warn("HACKCLUB_CDN_API_KEY not set: admins can't upload item images")
+	}
+
+	var logos httpapi.LogoSource
+	if cfg.ShrimpShufflerURL != "" {
+		logos = shrimp.New(cfg.ShrimpShufflerURL, nil)
 	}
 
 	var finder httpapi.AddressFinder
@@ -144,6 +150,7 @@ func run(log *slog.Logger) error {
 		Warehouse: warehouse,
 		Images:    images,
 		Places:    finder,
+		Logos:     logos,
 		Payments:  payments,
 		Mailer:    mailer,
 		Static:    static,
