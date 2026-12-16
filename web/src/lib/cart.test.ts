@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cartErrors, cartLines, emptyCart, packQuantities, parseCart, parseQuickPicks, presetQuantities, quantityProblem, parseSizes, pruneCart, pruneSizes, quantityOptions, setQuantity, setSizeQuantity, sizeLabel, sizesSummary, stickerNudge, totalQuantity } from './cart';
+import { allowedQuantities, cartErrors, cartLines, emptyCart, packQuantities, parseCart, parseQuickPicks, presetQuantities, quantityProblem, parseSizes, pruneCart, pruneSizes, quantityOptions, setQuantity, setSizeQuantity, sizeLabel, sizesSummary, stickerNudge, totalQuantity } from './cart';
 import type { Item } from './types';
 
 const items: Item[] = [
@@ -173,6 +173,45 @@ describe('minimums', () => {
 		expect(c).toEqual({ 1: 3 });
 		c = setQuantity(setQuantity(c, poster, 2), poster, 1);
 		expect(c).toEqual({});
+	});
+});
+
+// "Comes in multiples of" on the admin Items tab: typed or stepped amounts land on a multiple.
+describe('steps', () => {
+	const flyer: Item = { ...items[0], max_per_request: 100, step: 25 };
+	const cards: Item = { ...postcard, step: 10 };
+
+	it('lists only multiples of the step, and pack sizes that are multiples of it', () => {
+		expect(allowedQuantities(flyer)).toEqual([25, 50, 75, 100]);
+		expect(allowedQuantities(cards)).toEqual([10, 20, 50, 100, 150]);
+		expect(allowedQuantities({ ...flyer, min_per_request: 30 })).toEqual([50, 75, 100]);
+		expect(quantityOptions(flyer)).toEqual([0, 25, 50, 75, 100]);
+	});
+
+	it('snaps a typed amount down to a multiple, and up to the first one', () => {
+		expect(setQuantity(emptyCart(), flyer, 60)).toEqual({ 1: 50 });
+		expect(setQuantity(emptyCart(), flyer, 10)).toEqual({ 1: 25 });
+		expect(setQuantity(emptyCart(), flyer, 400)).toEqual({ 1: 100 });
+		expect(setQuantity({ 1: 25 }, flyer, 0)).toEqual({});
+	});
+
+	it('offers round multiples as quick picks', () => {
+		expect(presetQuantities(flyer)).toEqual([25, 50, 100]);
+		expect(presetQuantities(cards)).toEqual([10, 50, 100]);
+		expect(presetQuantities({ ...flyer, step: 30, max_per_request: 90 })).toEqual([30, 60, 90]);
+	});
+
+	it('says the multiple when a typed amount breaks it', () => {
+		expect(quantityProblem(flyer, 30)).toBe('These come in multiples of 25.');
+		expect(quantityProblem(cards, 5)).toBe('These come in multiples of 10.');
+		expect(quantityProblem(flyer, 75)).toBe('');
+	});
+
+	it('keeps each size a multiple, for sized items with a step', () => {
+		const shirt: Item = { ...items[2], max_per_request: 20, step: 2 };
+		const { cart, sizes } = setSizeQuantity(emptyCart(), {}, shirt, 'Swa/Shirt/HC/M', 5);
+		expect(sizes).toEqual({ 3: { 'Swa/Shirt/HC/M': 4 } });
+		expect(cart).toEqual({ 3: 4 });
 	});
 });
 

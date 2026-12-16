@@ -13,6 +13,7 @@ export type Item = {
 	staff_max_per_request?: number | null; // the most staff can ask for (the Mini-Magazine: 400); null = max_per_request
 	min_per_request: number; // fewest per request (all sizes together); 1 for most things
 	quick_picks: number[]; // one-tap amounts on the shop, ascending; empty = worked out from the limits
+	step?: number; // the multiple each line comes in (a flyer in 25s), on top of packs; 1 or absent = any amount
 	max_per_user: number | null;
 	width_in: number | null; // physical size in inches, for printed items
 	height_in: number | null;

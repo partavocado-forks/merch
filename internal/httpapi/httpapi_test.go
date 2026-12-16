@@ -872,6 +872,39 @@ func TestItemSizeMustBeWholeAndPlausible(t *testing.T) {
 	}
 }
 
+// An item's step ("Comes in multiples of") must leave amounts to ask for, match
+// its quick picks, and stay 1 on an item that uses up another, since fallback
+// chains split a request across tiers by stock.
+func TestItemStepIsValidated(t *testing.T) {
+	h := newHarness(t)
+	admin := h.client(adminEmail)
+	old := h.mkItem("Swa/Shirt/Old", true)
+	it := h.mkItem("Pri/Fly/1st", true)
+	path := fmt.Sprintf("/api/admin/items/%d", it.ID)
+	it.MaxPerRequest = 100
+
+	for name, bad := range map[string]func(swag.Item) swag.Item{
+		"negative step":   func(i swag.Item) swag.Item { i.Step = -5; return i },
+		"step over limit": func(i swag.Item) swag.Item { i.Step = 150; return i },
+		"pick off step":   func(i swag.Item) swag.Item { i.Step = 25; i.QuickPicks = []int{25, 30}; return i },
+		"step in a chain": func(i swag.Item) swag.Item { i.Step = 5; i.UseUpFirst = &old.ID; return i },
+	} {
+		if code := h.do(admin, "PUT", path, bad(it), nil); code != 422 {
+			t.Errorf("%s = %d, want 422", name, code)
+		}
+	}
+	it.Step, it.QuickPicks = 25, []int{25, 50, 100}
+	var upd swag.Item
+	if code := h.do(admin, "PUT", path, it, &upd); code != 200 || upd.Step != 25 {
+		t.Fatalf("step 25 = %d %+v", code, upd)
+	}
+	// Older admin pages send no step: any amount.
+	it.Step, it.QuickPicks = 0, nil
+	if code := h.do(admin, "PUT", path, it, &upd); code != 200 || upd.Step != 1 {
+		t.Fatalf("no step = %d step %d", code, upd.Step)
+	}
+}
+
 func TestItemPrintDetailsAreValidated(t *testing.T) {
 	h := newHarness(t)
 	admin := h.client(adminEmail)

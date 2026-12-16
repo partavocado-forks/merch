@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { lineCosts, lockedItems, orderSummary, priceText, stepQuantity } from './shop';
+import { lineCosts, lockedItems, nearestQuantity, orderSummary, priceText, stepQuantity } from './shop';
 import type { ResolvedLine } from './fallback';
 import type { Costs } from './shipping';
 import type { Item } from './types';
@@ -29,6 +29,19 @@ describe('lockedItems', () => {
 	});
 });
 
+describe('nearestQuantity', () => {
+	it('rounds a typed amount to the nearest one allowed, within the limit', () => {
+		const flyer = item({ max_per_request: 500, step: 25 });
+		expect(nearestQuantity(flyer, 60)).toBe(50);
+		expect(nearestQuantity(flyer, 63)).toBe(75);
+		expect(nearestQuantity(flyer, 5)).toBe(25);
+		expect(nearestQuantity(flyer, 9000)).toBe(500);
+		expect(nearestQuantity(flyer, 0)).toBe(0);
+		expect(nearestQuantity(item({ packs: 'postcard', max_per_request: 150 }), 37)).toBe(25);
+		expect(nearestQuantity(item({ max_per_request: 15 }), 7)).toBe(7);
+	});
+});
+
 describe('stepQuantity', () => {
 	// Quick picks 1, 2, 3, 5, 10, 15 (worked out from the limit).
 	const plain = item({});
@@ -42,6 +55,13 @@ describe('stepQuantity', () => {
 	it('moves from a typed amount to the nearest pick on either side', () => {
 		expect(stepQuantity(plain, 4, 1)).toBe(5);
 		expect(stepQuantity(plain, 4, -1)).toBe(3);
+	});
+	it('moves one multiple at a time when the item has a step', () => {
+		const flyer = item({ max_per_request: 100, step: 25 });
+		expect(stepQuantity(flyer, 0, 1)).toBe(25);
+		expect(stepQuantity(flyer, 50, 1)).toBe(75);
+		expect(stepQuantity(flyer, 100, 1)).toBe(100);
+		expect(stepQuantity(flyer, 25, -1)).toBe(0);
 	});
 	it('reaches every pack size up to the limit, past the quick picks', () => {
 		const postcard = item({ packs: 'postcard', max_per_request: 150 });

@@ -66,7 +66,10 @@ type Item struct {
 	MaxPerRequest int      `json:"max_per_request"`
 	MinPerRequest int      `json:"min_per_request"` // fewest per request (all sizes together); 1 for most things
 	QuickPicks    []int    `json:"quick_picks"`     // one-tap amounts on the shop, ascending; empty = worked out from the limits
-	MaxPerUser    *int     `json:"max_per_user"`    // lifetime cap; nil = unlimited
+	// Step is the multiple each line comes in (a flyer in 25s), on top of any
+	// Packs sizes; 1 (or 0, from older clients) = any amount.
+	Step       int  `json:"step"`
+	MaxPerUser *int `json:"max_per_user"` // lifetime cap; nil = unlimited
 	// StaffMaxPerRequest is the most staff can ask for in one request (the
 	// Mini-Magazine: 400, where everyone else gets 200); nil = MaxPerRequest.
 	StaffMaxPerRequest *int `json:"staff_max_per_request"`
@@ -290,6 +293,9 @@ func Validate(in ValidateInput) error {
 		}
 		if item.Packs != "" && !PackQuantity(item.Packs, l.Quantity) {
 			return fmt.Errorf("%w: %s comes in %s", ErrBadQuantity, item.Name, PackSizes(item.Packs))
+		}
+		if item.Step > 1 && l.Quantity%item.Step != 0 {
+			return fmt.Errorf("%w: %s comes in multiples of %d", ErrBadQuantity, item.Name, item.Step)
 		}
 		if most := item.MaxFor(in.Purpose); perItem[l.ItemID] > most {
 			return fmt.Errorf("%w: at most %d %s per request", ErrItemLimit, most, item.Name)

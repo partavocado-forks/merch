@@ -266,6 +266,36 @@ func TestValidatePacks(t *testing.T) {
 	}
 }
 
+// An item's step (set on the admin Items tab) is the multiple its lines come in,
+// on top of any pack sizes: a flyer in 25s, postcards in 10s (so 5 is refused).
+func TestValidateStep(t *testing.T) {
+	cat := catalog()
+	cat[8] = Item{ID: 8, SKU: "Pri/Spr/8x1/1st", Name: "Sprig flyer", Visible: true, MaxPerRequest: 100, Step: 25,
+		WidthIn: f(8.5), HeightIn: f(11), ThicknessIn: f(0.004), WeightOz: f(0.59)}
+	cat[9] = Item{ID: 9, SKU: "Pri/Wel/4x6/1st", Name: "Postcard", Visible: true, MaxPerRequest: 200, Packs: "postcard", Step: 10}
+	in := func(id int64, q int) ValidateInput {
+		return ValidateInput{Settings: settings(), Catalog: cat, Purpose: PurposePersonal, Lines: []Line{{ItemID: id, Quantity: q}}}
+	}
+	for id, qs := range map[int64][]int{8: {25, 50, 100}, 9: {10, 20, 50, 100}} {
+		for _, q := range qs {
+			if err := Validate(in(id, q)); err != nil {
+				t.Errorf("item %d × %d: %v", id, q, err)
+			}
+		}
+	}
+	for id, qs := range map[int64][]int{8: {1, 10, 30, 99}, 9: {5, 15, 25, 30}} {
+		for _, q := range qs {
+			err := Validate(in(id, q))
+			if !errors.Is(err, ErrBadQuantity) {
+				t.Errorf("item %d × %d: err = %v, want ErrBadQuantity", id, q, err)
+			}
+		}
+	}
+	if err := Validate(in(8, 30)); err == nil || !strings.Contains(err.Error(), "Sprig flyer comes in multiples of 25") {
+		t.Errorf("err = %v, want it to name the multiple", err)
+	}
+}
+
 func TestShipment(t *testing.T) {
 	// The magazine always ships with its intro card, one per magazine; a card
 	// requested on its own merges into the same contents line.
