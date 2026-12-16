@@ -73,9 +73,7 @@ export function spanText([lo, hi]: [number, number]): string {
 // the mail (business days), or '' without history.
 export function summaryText(s: ShippingSummary | null): string {
 	if (!s?.us.arrive_by || !s.international.arrive_by) return '';
-	const [lo, hi] = s.us.transit_days;
-	const us = lo === hi ? `${hi} day` : `${lo}–${hi} day`;
-	return `${us} delivery in the US. ${spanText(s.international.transit_days)} globally.`;
+	return `Delivery takes ${spanText(s.us.transit_days)} in the US and ${spanText(s.international.transit_days)} elsewhere.`;
 }
 
 export const ozText = (oz: number) => (oz >= 16 ? `${(oz / 16).toFixed(1)} lb` : `${oz.toFixed(1)} oz`);
@@ -116,12 +114,12 @@ export function worthText(x: Costs | null): string {
 	if (!x) return '';
 	if (x.total_cents < 3000) {
 		const h = Math.max(1, Math.ceil(x.total_cents / CENTS_PER_HOUR));
-		return `If you get 1 teen to join Hack Club and ship ${h} hour${h === 1 ? '' : 's'} of work, then this is worth it!`;
+		return `This is worth it if 1 teen joins Hack Club and ships ${h} hour${h === 1 ? '' : 's'} of work!`;
 	}
 	const n = Math.ceil(x.total_cents / CENTS_PER_NEW_TEEN);
 	return n === 1
-		? 'If you get 1 teen to join Hack Club and ship a weighted project, then this is worth it!'
-		: `If you get ${n} teens to join Hack Club and each ship a weighted project, then this is worth it!`;
+		? 'This is worth it if 1 teen joins Hack Club and ships a project!'
+		: `This is worth it if ${n} teens join Hack Club and each ship a project!`;
 }
 
 // usd spells out the currency, since people outside the US see these too.

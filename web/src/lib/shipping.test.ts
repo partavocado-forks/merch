@@ -55,7 +55,7 @@ describe('shipping', () => {
 	it('summarizes time in the mail, after the next-day shipping it follows', () => {
 		const us = est({ handling_days: [0, 1], transit_days: [4, 7] });
 		const intl = est({ handling_days: [0, 2], transit_days: [9, 23] });
-		expect(summaryText({ us, international: intl })).toBe('4–7 day delivery in the US. 2–5 weeks globally.');
+		expect(summaryText({ us, international: intl })).toBe('Delivery takes 4–7 business days in the US and 2–5 weeks elsewhere.');
 		expect(summaryText({ us: est({ arrive_by: '' }), international: intl })).toBe('');
 	});
 
@@ -70,13 +70,13 @@ describe('worthText', () => {
 		items_cents: 0, labor_cents: 0, packing_cents: 0, postage_cents: 100, total_cents, unpriced_skus: []
 	});
 	it('says the approved hours that make it worth it under $30, at $5 an hour', () => {
-		expect(worthText(c(2900))).toBe('If you get 1 teen to join Hack Club and ship 6 hours of work, then this is worth it!');
-		expect(worthText(c(320))).toBe('If you get 1 teen to join Hack Club and ship 1 hour of work, then this is worth it!');
-		expect(worthText(c(1767))).toBe('If you get 1 teen to join Hack Club and ship 4 hours of work, then this is worth it!');
+		expect(worthText(c(2900))).toBe('This is worth it if 1 teen joins Hack Club and ships 6 hours of work!');
+		expect(worthText(c(320))).toBe('This is worth it if 1 teen joins Hack Club and ships 1 hour of work!');
+		expect(worthText(c(1767))).toBe('This is worth it if 1 teen joins Hack Club and ships 4 hours of work!');
 	});
 	it('counts teens who each ship a weighted project from $30, rounded up', () => {
-		expect(worthText(c(3000))).toBe('If you get 1 teen to join Hack Club and ship a weighted project, then this is worth it!');
-		expect(worthText(c(12000))).toBe('If you get 3 teens to join Hack Club and each ship a weighted project, then this is worth it!');
+		expect(worthText(c(3000))).toBe('This is worth it if 1 teen joins Hack Club and ships a project!');
+		expect(worthText(c(12000))).toBe('This is worth it if 3 teens join Hack Club and each ship a project!');
 		expect(worthText(null)).toBe('');
 	});
 });

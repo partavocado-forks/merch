@@ -272,7 +272,7 @@ describe('stickerNudge', () => {
 		const { items, cart } = designs(14, 10);
 		const n = stickerNudge(cart, items, 'event');
 		expect(n).toMatchObject({ designs: 14, loose: 14 });
-		expect(n?.text).toMatch(/^You picked 14 sticker designs, 14 of them a few each\. /);
+		expect(n?.text).toMatch(/^You picked 14 sticker designs, 14 of them only a few each\. /);
 		expect(n?.text).toContain('packs of 50');
 		expect(stickerNudge(cart, items, 'club')).not.toBeNull();
 		expect(stickerNudge(cart, items, 'staff')).not.toBeNull();
@@ -292,8 +292,8 @@ describe('stickerNudge', () => {
 		expect(stickerNudge(cart, items, 'event')).toBeNull();
 		cart[items[5].id] = 3;
 		expect(stickerNudge(cart, items, 'event')?.text).toBe(
-			"You picked 8 sticker designs, 6 of them a few each. We'd rather send you fewer designs in packs of 50 because they're bagged in 50s at the warehouse. " +
-				'This makes it easier for us to ship (and for you to hand out). You can still request it like this, but we may send you higher quantities of fewer designs when we ship.'
+			"You picked 8 sticker designs, 6 of them only a few each. The warehouse bags stickers in 50s, so fewer designs in packs of 50 are easier for us to ship and for you to hand out. " +
+				'You can still send it like this, but we may send more of fewer designs.'
 		);
 	});
 });

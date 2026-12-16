@@ -19,14 +19,14 @@ export function backorderNote(item: Item, stock: Record<string, SkuStock> | unde
 	if (!cart[item.id] && item.variants.length) {
 		if (item.variants.some((v) => (stock[v.sku]?.in_stock ?? 0) > 0)) return '';
 		const inbound = item.variants.reduce((sum, v) => sum + (stock[v.sku]?.inbound ?? 0), 0);
-		return inbound > 0 ? `${countText(inbound)} are inbound to Hack Club HQ. Your package will ship on arrival.` : '';
+		return inbound > 0 ? `${countText(inbound)} on the way to our warehouse. Your package will ship once they arrive.` : '';
 	}
 	const lines = cart[item.id] ? cartLines(cart, [item], sizes) : [{ item_id: item.id, quantity: 1, sku: undefined }];
 	for (const l of lines) {
 		const st = stock[l.sku ?? item.sku];
 		if (!short(st, l.quantity)) continue;
 		const size = item.variants.find((v) => v.sku === l.sku)?.label;
-		return `${countText(st.inbound)}${size ? ` size ${size}` : ''} are inbound to Hack Club HQ. Your package will ship on arrival.`;
+		return `${countText(st.inbound)}${size ? ` size ${size}` : ''} on the way to our warehouse. Your package will ship once they arrive.`;
 	}
 	return '';
 }

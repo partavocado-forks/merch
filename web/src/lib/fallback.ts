@@ -637,7 +637,7 @@ export function chainBackorderNote(res: ChainResolution | undefined, stock: Stoc
 		if (!l.item.allow_backorder) continue;
 		const st = stock[l.sku ?? l.item.sku];
 		if (!st || st.in_stock >= l.quantity || st.inbound <= 0) continue;
-		return `${countText(st.inbound)}${l.size ? ` size ${l.size}` : ''} are inbound to Hack Club HQ. Your package will ship on arrival.`;
+		return `${countText(st.inbound)}${l.size ? ` size ${l.size}` : ''} on the way to our warehouse. Your package will ship once they arrive.`;
 	}
 	return '';
 }

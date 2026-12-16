@@ -53,7 +53,7 @@ export function weightMeter(packing: Packing | null | undefined, heavy: TooHeavy
 			overOz,
 			heaviest,
 			lines: heavy.lines.length,
-			text: `${weight(heavy.weight_oz)} packed: ${weight(overOz)} over the ${limit} limit abroad. Take some out to send it.`,
+			text: `${weight(heavy.weight_oz)} packed, ${weight(overOz)} over the ${limit} limit abroad. Remove some items to send it.`,
 			heaviestText: `Heaviest: ${heaviest.map((l) => `${l.quantity} × ${l.name} (${weight(l.oz)})`).join(', ')}.`
 		};
 	}
@@ -67,7 +67,7 @@ export function weightMeter(packing: Packing | null | undefined, heavy: TooHeavy
 		heaviest: [],
 		lines: 0,
 		// Some item has no weight, so it's heavier than this.
-		text: `${packing.unknown_weight ? 'At least ' : ''}${weight(packing.weight_oz)} of the ${limit} limit abroad, packed.`,
+		text: `Packed weight: ${packing.unknown_weight ? 'at least ' : ''}${weight(packing.weight_oz)} of the ${limit} limit abroad.`,
 		heaviestText: ''
 	};
 }
@@ -75,7 +75,7 @@ export function weightMeter(packing: Packing | null | undefined, heavy: TooHeavy
 /** The note on an item's row in the list when it's one of the heaviest in a request over the limit. */
 export function heavyNote(m: WeightMeter | null, itemID: number): string {
 	const l = m?.heaviest.find((l) => l.item_id === itemID);
-	return l ? `Heaviest in your box: ${weight(l.oz)}.` : '';
+	return l ? `Among the heaviest in your box: ${weight(l.oz)}.` : '';
 }
 
 /** Whether to log `weight_limit`: once each time the request goes over, again only after it's back under. */

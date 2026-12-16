@@ -38,8 +38,8 @@ describe('roughFee', () => {
 		expect(roughFee(1499)).toBe('~$15 USD');
 	});
 	it('explains the fee and customs on hover', () => {
-		expect(feeTooltip).toContain('we will estimate the shipping cost');
-		expect(feeTooltip).toContain('\n\nNote: You are responsible for any customs fees');
+		expect(feeTooltip).toContain('packed weight and country');
+		expect(feeTooltip).toContain('\n\nYou also pay any customs fees');
 	});
 });
 

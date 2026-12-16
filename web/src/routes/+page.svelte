@@ -93,7 +93,7 @@
 			// "Review request" links from product pages land here as /#request: the checkout.
 			if (location.hash === '#request') replaceState('#request', { checkout: true });
 		} catch (e) {
-			error = e instanceof ApiError ? e.message : 'Could not load swag.';
+			error = e instanceof ApiError ? e.message : 'Couldn’t load the swag. Try refreshing the page.';
 		}
 	});
 
@@ -377,14 +377,14 @@
 				goto(failed ? `/requests?unpaid=${r.id}` : `/requests?paid=${r.id}`, { state: { payError: failed } });
 			} else goto('/requests');
 		} catch (e) {
-			submitError = e instanceof ApiError ? e.message : 'Something went wrong.';
+			submitError = e instanceof ApiError ? e.message : 'Something went wrong. Please try again.';
 		} finally {
 			submitting = false;
 		}
 	}
 </script>
 
-<svelte:head><title>Hack Club Merch Request</title></svelte:head>
+<svelte:head><title>Hack Club Merch</title></svelte:head>
 
 <svelte:window
 	onclick={(e) => menu && !(e.target as Element).closest?.('.mwrap') && (menu = '')}
@@ -469,8 +469,8 @@
 			<div class="intro">
 				<h1>Want to spread <a href="https://hackclub.com" target="_blank" rel="noreferrer">Hack Club</a> in your community or classroom?</h1>
 				<p class="lead">Get some awesome hand-designed swag made by Hack Clubbers!</p>
-				<p>Free shipping in the US.{#if fee > 0}{' '}Globally you cover the postage, usually <span class="fee" title={feeTooltip}>{roughFee(summary?.international.fee_cents || fee)}</span>.{/if}</p>
-				<p>We review every request, usually within 6–10 hours, and ship Mon–Fri. {summaryText(summary) || '2–5 day delivery in the US. 2–4 weeks globally.'}</p>
+				<p>Free shipping in the US.{#if fee > 0}{' '}Outside the US, you pay postage by card, usually <span class="fee" title={feeTooltip}>{roughFee(summary?.international.fee_cents || fee)}</span>.{/if}</p>
+				<p>We review every request, usually within 6–10 hours, and ship Mon–Fri. {summaryText(summary) || 'Delivery takes 2–5 business days in the US and 2–4 weeks elsewhere.'}</p>
 			</div>
 
 			{#if rows && rows[0].length}
@@ -520,25 +520,25 @@
 					{/if}
 					{#each sections as { section, title, tiles }, n (section.key)}
 						{#if section.extra && !sections[n - 1]?.section.extra}
-							<div class="extras"><h2>Extras</h2><p class="muted">Also available, if you have a use for them.</p></div>
+							<div class="extras"><h2>Extras</h2><p class="muted">More to request, if you’ll use them.</p></div>
 						{/if}
 						<section class="group" aria-labelledby="group-{section.key}">
 							<h3 id="group-{section.key}">{title}</h3>
 							{#if section.blurb}<p class="blurb">{section.blurb}</p>{/if}
 							{#if section.key === 'stickers' && forGroups(purpose)}
-								<p class="blurb">For classrooms, clubs and events: pick a few favorite designs and get packs of 50 of each. Packs are much easier for our team to ship than 3 or 10 each of many designs.</p>
+								<p class="blurb">For classrooms, clubs and events: pick a few favorite designs and get a pack of 50 of each. Packs are much easier for us to ship than a few each of many designs.</p>
 							{/if}
 							<div class="grid">
 								{#each tiles as { item } (item.id)}{@render product(item, false)}{/each}
 							</div>
 						</section>
 					{:else}
-						<p class="muted">Nothing listed yet.</p>
+						<p class="muted">Nothing here yet. Check back soon!</p>
 					{/each}
 					{#if locked.length}
 						<section class="group" aria-labelledby="group-locked">
 							<h3 id="group-locked">For clubs, events and classrooms</h3>
-							<p class="blurb">Pick who it's for to add these.</p>
+							<p class="blurb">Change who it's for to add these.</p>
 							<div class="grid">
 								{#each allLocked ? locked : locked.slice(0, LOCKED_PREVIEW) as item (item.id)}{@render product(item, true)}{/each}
 							</div>
@@ -560,7 +560,7 @@
 						<span class="th">{#if thumbnail(l.item)}<img {...thumb(thumbnail(l.item), LINE_THUMB)} alt="" />{/if}</span>
 					{/each}
 				</div>
-				<div class="dt"><b>{count} item{count === 1 ? '' : 's'}</b><small>{intl && quote?.estimate.fee_cents ? `${formatCents(quote.estimate.fee_cents)} postage` : 'Free shipping'}</small></div>
+				<div class="dt"><b>{count} item{count === 1 ? '' : 's'}</b><small>{intl && quote?.estimate.fee_cents ? `${formatCents(quote.estimate.fee_cents)} postage` : intl ? 'Postage at checkout' : 'Free shipping'}</small></div>
 				<button type="button" class="cta big" data-track="checkout_dock" onclick={() => openCheckout('dock')}>Checkout</button>
 			</div>
 		{/if}
@@ -587,7 +587,7 @@
 	<div class="p" class:locked={isLocked} class:picked={q > 0} data-item={item.id}>
 		<button type="button" class="im" class:sticker={item.packs === 'sticker'} aria-label="{item.name} details" onclick={() => openDetail(item, 'grid')}>
 			{#if thumbnail(item)}<img {...thumb(thumbnail(item), CARD_THUMB)} alt="" loading="lazy" />{/if}
-			{#if isLocked}<span class="tag">{@render icon('M3.5 5.5V4a2.5 2.5 0 0 1 5 0v1.5M2.5 5.5h7v5h-7z', 11)} Clubs & events</span>{/if}
+			{#if isLocked}<span class="tag">{@render icon('M3.5 5.5V4a2.5 2.5 0 0 1 5 0v1.5M2.5 5.5h7v5h-7z', 11)} Groups</span>{/if}
 		</button>
 		<button type="button" class="n" onclick={() => openDetail(item, 'grid')}>{item.name}</button>
 		<span class="s">{isLocked ? 'For clubs, events and classrooms' : tileFact(item)}{#if sizesSummary(item, sizes)}{' · '}<b>{sizesSummary(item, sizes)}</b>{/if}</span>
@@ -643,7 +643,7 @@
 				<div>
 					<h2 class="dn">{item.name}</h2>
 					<div class="ds">{tileFact(item)}</div>
-					{#if each}<div class="dp">{each} <span>each</span></div><div class="ds">{intl ? 'Free to you, plus postage. Paid for by Hack Club.' : 'Free to you. Paid for by Hack Club.'}</div>{/if}
+					{#if each}<div class="dp">{each} <span>each</span></div><div class="ds">{intl ? 'Free to you. You pay postage.' : 'Free to you. Hack Club pays.'}</div>{/if}
 				</div>
 				{#if item.description}<p class="dd">{item.description}</p>{/if}
 				{#if isLocked}
@@ -682,7 +682,7 @@
 					{#if rounded?.id === item.id}<p class="ds warn" role="status">{rounded.text}</p>{/if}
 					{#if q && each}
 						{@const unit = Number(catalog?.stock?.[size || item.sku]?.unit_cost ?? catalog?.stock?.[item.sku]?.unit_cost)}
-						<div class="ds">{q} in your box{item.variants.length ? ` in size ${sizeLabel(item, size)}` : ''}{Number.isFinite(unit) ? ` · ${formatCents(Math.round(unit * q * 100))}` : ''}</div>
+						<div class="ds">{q} in your box{item.variants.length ? ` (size ${sizeLabel(item, size)})` : ''}{Number.isFinite(unit) ? ` · ${formatCents(Math.round(unit * q * 100))}` : ''}</div>
 					{/if}
 				{/if}
 				<a class="more" href={itemPath(item)}>Photos{item.width_in || item.binding || item.model ? ', 3D view' : ''} and more →</a>
@@ -701,7 +701,7 @@
 				<div>
 					<div class="due">Estimated cost to send</div>
 					<div class="total">{totals ? formatCents(totals.total) : '—'}{sideCosts?.unpriced_skus.length ? '+' : ''}</div>
-					<div class="due you">You pay <b>{formatCents(totals?.you ?? 0)}</b>{totals?.you ? ' for postage' : ''}. Hack Club pays the rest.</div>
+					<div class="due you">{#if intl && !totals}You pay the postage. Hack Club pays the rest.{:else if totals?.you}You pay <b>{formatCents(totals.you)}</b> for postage. Hack Club pays the rest.{:else}You pay <b>{formatCents(0)}</b>. Hack Club covers it all.{/if}</div>
 				</div>
 				{#if meter}
 					<div class="weight" class:over={meter.over} data-track="weight_meter" role="status">
@@ -741,7 +741,7 @@
 					<div class="rows">
 						<div><span class="g">Swag ({count} item{count === 1 ? '' : 's'})</span><span>{formatCents(totals.items)}{sideCosts?.unpriced_skus.length ? '+' : ''}</span></div>
 						<div><span class="g">Packing and handling</span><span>{formatCents(totals.handling)}</span></div>
-						<div><span class="g">Shipping{#if quote && arrivalText(quote.estimate)}<small>{arrivalText(quote.estimate)}</small>{/if}</span><span>{totals.shipping ? formatCents(totals.shipping) : 'No history'}</span></div>
+						<div><span class="g">Shipping{#if quote && arrivalText(quote.estimate)}<small>{arrivalText(quote.estimate)}</small>{/if}</span><span>{totals.shipping ? formatCents(totals.shipping) : 'Not estimated'}</span></div>
 						<div class="hc"><span>Paid for by Hack Club</span><span>−{formatCents(totals.hackClub)}</span></div>
 						<div class="tt"><span>Total due</span><span>{formatCents(totals.you)}</span></div>
 					</div>
@@ -759,7 +759,7 @@
 					<h4>Who's it for?</h4>
 					{@render purposeMenu('co')}
 					{#if purpose === 'teacher'}
-						<p class="hint">Tell us about your classroom. These details help us review your request. Please leave out student names.</p>
+						<p class="hint">Tell us about your classroom so we can review your request. Please leave out student names.</p>
 						<label>School or learning community<input name="teacher_school" bind:value={teacher.school} maxlength="200" required /></label>
 						<label>Grades or ages you teach<input name="teacher_grades" bind:value={teacher.grades} maxlength="100" required placeholder="e.g. Grades 9–12" /></label>
 						<label>About how many students will you share this with?<input data-private name="teacher_students" type="number" min="1" max="100000" step="1" bind:value={teacher.students} required /></label>
@@ -801,7 +801,7 @@
 								<label>City <input required bind:value={address.city} autocomplete="address-level2" /></label>
 								<label>State / province <input bind:value={address.state} autocomplete="address-level1" /></label>
 								<label>ZIP / postal code <input required bind:value={address.postal_code} autocomplete="postal-code" /></label>
-								<label>Country code (US, CA, GB…) <input required maxlength="2" bind:value={address.country} autocomplete="country" /></label>
+								<label>Country (US, CA, GB…) <input required maxlength="2" bind:value={address.country} autocomplete="country" /></label>
 								<label>Phone {intl ? '(required for customs)' : '(optional)'}<input required={intl} bind:value={address.phone_number} autocomplete="tel" /></label>
 							</div>
 							{#if addressComplete(address)}
@@ -828,14 +828,14 @@
 				<!-- Always open, right above the button: what Hack Club pays, why, and the promise to use it. -->
 				<div class="pays">
 					<h3>{#if totals}Hack Club pays <em>{formatCents(totals.hackClub)}</em> to send you this{:else}Hack Club pays to send you this{/if}</h3>
-					<p>Hack Club is a charity. The most effective way we can get more teenagers into Hack Club is to help people like you spread it! But it's wasteful when we send more than gets used. If you run out, come back and get more!</p>
+					<p>Hack Club is a nonprofit, and people like you spreading the word is the best way we reach more teenagers! Please only ask for what you'll use. If you run out, come back for more!</p>
 					{#if shown.some((i) => i.variants.length && cart[i.id])}
-						<p>T-shirts are for you to wear yourself, not to give away. If you need shirts for prizes or an event, get in touch with Zach.</p>
+						<p>T-shirts are for you to wear, not to give away. For prize or event shirts, ask Zach.</p>
 					{/if}
-					<p>We aim to spend no more than $50 USD per new teenager who joins Hack Club and ships 1 weighted technical project in one of our programs (10 approved hours). {(sideCosts && worthText(sideCosts)) || 'If you get 1 teen to join Hack Club and ship a weighted project, then this is worth it!'}</p>
+					<p>We aim to spend at most $50 USD for each new teenager who joins Hack Club and ships a project in one of our programs (10 approved hours). {(sideCosts && totals && worthText({ ...sideCosts, total_cents: totals.hackClub })) || 'This is worth it if 1 teen joins Hack Club and ships a project!'}</p>
 					<!-- Not `required`: submit() catches this box itself (submit_blocked), so the browser's field_invalid would double-report it. -->
 					<label class="check box"><input type="checkbox" bind:this={understoodBox} bind:checked={understood} />
-						<span>I'll only ask for what I'll actually hand out, put up or wear.</span></label>
+						<span>I'll only ask for what I'll hand out, put up or wear.</span></label>
 				</div>
 
 				<div class="submit" tabindex="-1" bind:this={submitNote}>
@@ -845,9 +845,9 @@
 					{#if blockedText}<p class="error" role="alert">{blockedText}</p>{/if}
 					{#if submitError}<p class="error" role="alert">{submitError}</p>{/if}
 					<button class="btn big" disabled={submitting || count === 0}>
-						{!signedIn ? 'Verify email to send' : submitting ? 'Sending…' : cardNow && quote ? `Send and pay ${formatCents(quote.estimate.fee_cents)}` : `Request swag (${count} item${count === 1 ? '' : 's'})`}
+						{!signedIn ? 'Verify email to send' : submitting ? 'Sending…' : cardNow && quote ? `Send and pay ${formatCents(quote.estimate.fee_cents)}` : `Send request (${count} item${count === 1 ? '' : 's'})`}
 					</button>
-					<p class="fine">{quote && arrivalText(quote.estimate) ? `${arrivalText(quote.estimate)}, by ${quote.estimate.service}. ` : ''}We review every request before it ships.</p>
+					<p class="fine">{quote && arrivalText(quote.estimate) ? `${arrivalText(quote.estimate)} via ${quote.estimate.service}. ` : ''}We review every request before it ships.</p>
 				</div>
 			</form>
 		</section>

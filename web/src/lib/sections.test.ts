@@ -127,10 +127,10 @@ describe('section titles', () => {
 
 describe('tileFact', () => {
 	it('says FREE and the one fact that matters for choosing', () => {
-		expect(tileFact({ ...shirt, variants: [{ label: 'S', sku: 'a' }, { label: 'M', sku: 'b' }], max_per_user: 1 })).toBe('S M · limit 1');
+		expect(tileFact({ ...shirt, variants: [{ label: 'S', sku: 'a' }, { label: 'M', sku: 'b' }], max_per_user: 1 })).toBe('S M · 1 per person');
 		expect(tileFact({ ...flag, packs: 'sticker' })).toBe('3, 10 or packs of 50');
 		expect(tileFact({ ...mini, packs: 'fives', binding: 'staple', pages: Array(12).fill('p') })).toBe('12 pages · in fives');
-		expect(tileFact({ ...welcome, packs: 'postcard', width_in: 6, height_in: 4 })).toBe('6×4 in · in fives');
+		expect(tileFact({ ...welcome, packs: 'postcard', width_in: 6, height_in: 4 })).toBe('6×4 in · 5–25, then 50s');
 		expect(tileFact({ ...poster, width_in: 11, height_in: 17 })).toBe('11×17 in');
 		// A step set on the admin Items tab says the multiple, in place of the pack's.
 		expect(tileFact({ ...poster, width_in: 8.5, height_in: 11, step: 25 })).toBe('8.5×11 in · in 25s');

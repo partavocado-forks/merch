@@ -42,7 +42,7 @@ export async function payShipping(
 	try {
 		intent = await start(`/api/requests/${requestId}/pay`);
 	} catch (e) {
-		return e instanceof Error ? e.message : 'Could not start the payment.';
+		return e instanceof Error ? e.message : 'Couldn’t start the payment. Please try again.';
 	}
 	card.setAmount(intent.amount_cents);
 	// Cards that need a bank check (3-D Secure) open it over the page; a few

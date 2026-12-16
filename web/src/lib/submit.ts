@@ -27,13 +27,13 @@ export function submitBlockers(s: SubmitState): SubmitBlocker[] {
 export function blockerMessage(b: SubmitBlocker, problems: string[], quoteError: string): string {
 	switch (b) {
 		case 'understood':
-			return 'Check “I’ll only ask for what I’ll actually hand out, put up or wear.” to send this request.';
+			return 'Check “I’ll only ask for what I’ll hand out, put up or wear.” to send this request.';
 		case 'customs':
-			return 'Check the customs box to send this request.';
+			return 'Check the customs box under Postage to send this request.';
 		case 'sticker_regroup':
 			return 'Check “I understand.” under the sticker note in your order summary to send this request.';
 		case 'cart_problem':
-			return problems[0] ?? 'Fix your request above to send it.';
+			return problems[0] ?? 'Fix the items in your order summary to send this request.';
 		case 'quote_error':
 			return quoteError || 'We couldn’t quote shipping for this request.';
 	}

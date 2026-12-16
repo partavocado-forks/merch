@@ -25,8 +25,8 @@ export const roughFee = (cents: number): string => `~$${Math.round(cents / 100)}
 
 /** Hover text on the international fee in the hero. */
 export const feeTooltip =
-	'Globally we ask you to cover shipping. Based on the size of your request, we will estimate the shipping cost.\n\n' +
-	'Note: You are responsible for any customs fees your country charges you to receive packages from the USA.';
+	'Outside the US, you pay postage by card. We price it from your package’s packed weight and country.\n\n' +
+	'You also pay any customs fees or import taxes your country charges on packages from the US.';
 
 /** Every other slide from a and b, a first, until both run out. */
 function interleave<T>(a: T[], b: T[]): T[] {

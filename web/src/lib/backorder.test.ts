@@ -21,7 +21,7 @@ describe('backorders', () => {
 	});
 
 	it('says what is inbound when the warehouse is short', () => {
-		const note = '15k are inbound to Hack Club HQ. Your package will ship on arrival.';
+		const note = '15k on the way to our warehouse. Your package will ship once they arrive.';
 		expect(backorderNote(item(), stock, {}, {})).toBe(note);
 		expect(backorderNote(item(), stock, { 1: 25 }, {})).toBe(note);
 		expect(backorderNote(item({ sku: 'Pri/Wel/4x6/1st' }), stock, { 1: 25 }, {})).toBe('');
@@ -37,7 +37,7 @@ describe('backorders', () => {
 		expect(backorderNote(shirt, stock, {}, {})).toBe('');
 		expect(backorderNote(shirt, stock, { 1: 1 }, { 1: { 'Swa/Shirt/HC/M': 1 } })).toBe('');
 		expect(backorderNote(shirt, stock, { 1: 2 }, { 1: { 'Swa/Shirt/HC/S': 1, 'Swa/Shirt/HC/M': 1 } })).toBe(
-			'500 size S are inbound to Hack Club HQ. Your package will ship on arrival.'
+			'500 size S on the way to our warehouse. Your package will ship once they arrive.'
 		);
 	});
 
@@ -61,7 +61,7 @@ describe('backorders', () => {
 		expect(backorderNote(heidi, mixedStock, {}, {})).toBe('');
 		// Once size M is picked, show M's inbound note.
 		expect(backorderNote(heidi, mixedStock, { 1154: 1 }, { 1154: { 'Swa/Shirt/HHw/M': 1 } })).toBe(
-			'217 size M are inbound to Hack Club HQ. Your package will ship on arrival.'
+			'217 size M on the way to our warehouse. Your package will ship once they arrive.'
 		);
 		// When every size is short and inbound > 0, sum inbound across variants before picking a size.
 		const allShortStock = {
@@ -70,7 +70,7 @@ describe('backorders', () => {
 			'Swa/Shirt/HHw/L': { in_stock: 0, inbound: 138 }
 		};
 		expect(backorderNote(heidi, allShortStock, {}, {})).toBe(
-			'449 are inbound to Hack Club HQ. Your package will ship on arrival.'
+			'449 on the way to our warehouse. Your package will ship once they arrive.'
 		);
 		// When every size is short and nothing is inbound, no note.
 		const noneInbound = {
