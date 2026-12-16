@@ -63,6 +63,7 @@ type Deps struct {
 	Warehouse Warehouse
 	Images    ImageStore    // nil disables image uploads
 	Places    AddressFinder // nil disables address autocomplete
+	Logos     LogoSource    // icons the shop's logo rotates through; nil keeps the plain logo
 	Payments  Payments      // card payments for international shipping (Stripe)
 	Mailer    Mailer        // nil sends no emails
 	Static    fs.FS         // built PWA (web/build); nil disables static serving
@@ -86,6 +87,8 @@ type server struct {
 	skuFetch      sync.Mutex // one warehouse fetch at a time
 
 	history historyCache
+
+	logoCache logoCache
 
 	release string // the web build being served, stamped on usage events
 }
@@ -122,6 +125,7 @@ func New(d Deps) http.Handler {
 	mux.HandleFunc("GET /api/catalog", s.catalog)
 	mux.HandleFunc("GET /api/items/{id}/stock", s.itemStock)
 	mux.HandleFunc("GET /api/shipping", s.shippingSummary)
+	mux.HandleFunc("GET /api/logos", s.logos)
 	mux.HandleFunc("POST /api/shipping/estimate", s.shippingEstimate)
 	mux.HandleFunc("POST /api/events", s.clientEvents)
 

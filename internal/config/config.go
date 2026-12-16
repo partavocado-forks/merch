@@ -41,6 +41,9 @@ type Config struct {
 	CDNBaseURL string
 	CDNAPIKey  string
 
+	// The shrimp shuffler's page of Hack Club Slack icons, which the shop's logo rotates through; "" = plain logo
+	ShrimpShufflerURL string
+
 	// Google Places API (New) key for address autocomplete; off without it
 	GooglePlacesBaseURL string
 	GooglePlacesAPIKey  string
@@ -114,6 +117,7 @@ func Load(getenv func(string) string) (*Config, error) {
 		LoopsTransactionalID:    get("LOOPS_TRANSACTIONAL_ID", "cmvch3fqh12h20jud66w4v1pq"),
 		GooglePlacesBaseURL:     strings.TrimRight(get("GOOGLE_PLACES_BASE_URL", "https://places.googleapis.com"), "/"),
 		GooglePlacesAPIKey:      get("GOOGLE_PLACES_API_KEY", ""),
+		ShrimpShufflerURL:       get("SHRIMP_SHUFFLER_URL", "https://shrimp-shuffler.a.hackclub.dev/"),
 		StaticDir:               get("STATIC_DIR", "web/build"),
 	}
 	for _, e := range strings.Split(getenv("ADMIN_EMAILS"), ",") {

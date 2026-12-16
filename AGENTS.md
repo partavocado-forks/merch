@@ -1091,6 +1091,11 @@ A scheduled agent (about every 3 hours) reviews pending requests through `/api/a
   `storage.documents.cimpress.io` design document; its panels (Front/Back) link the original
   print files (`api.sherbert.cimpress.io/.../print?signature=…`). The Hackpad poster
   (`Pri/HPd/11x/1st`) and 4x6 card (`Pri/HPd/4x6/1st`) use the same front/back artwork.
+- **Shrimp shuffler** (`internal/shrimp`, `SHRIMP_SHUFFLER_URL`, default
+  https://shrimp-shuffler.a.hackclub.dev/): the pool of Hack Club Slack icons. The shop's logo
+  shows a random one on each page load (`GET /api/logos`, cached an hour and served stale while it
+  refreshes; `$lib/logo`), with the red "h" until it loads or when the page can't be read. Only the
+  "Possible icons" pool is used, not the YSWS program icons below it. An empty URL turns it off.
 - **Google Places API (New)** (`internal/places`): the request form's address line 1 suggests
   addresses as people type. The server proxies `/api/address/suggest` and `/api/address/place`
   (signed-in only) so the key stays secret; one session token per search keeps it to one billed
