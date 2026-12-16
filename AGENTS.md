@@ -644,7 +644,8 @@ picked for printing, checked in the browser: `product`, `side`, `fit` = `bleed`,
   time it crosses: `over_oz`, `weight_oz`, `lines`, `country`; the meter is `data-track`
   `weight_meter` and the heaviest lines' notes `weight_heavy`), `item_hover` (mouse
   over an item for ≥ 0.5 s), `item_detail` (the shop's detail card opened: `item_id`, `from` = `grid`
-  or `checkout`), `checkout` (went from the shop to checkout: `from` = `bar` or `dock`, `items`), `payment_error` (a card didn't go through: `request_id`, `method` = `card` or `apple_pay`, and Stripe's `type`,
+  or `checkout`, and `clip` = `video`, `gif` or `photo` when it shows the item's clip; the clip is
+  `data-track` `detail_clip`), `checkout` (went from the shop to checkout: `from` = `bar` or `dock`, `items`), `payment_error` (a card didn't go through: `request_id`, `method` = `card` or `apple_pay`, and Stripe's `type`,
   `code`, `decline_code`; never the message), `api_error`, `js_error`, `pwa_installed`,
   `web_vital` (Core Web Vitals from the `web-vitals` library, once per page load: `metric` =
   `LCP`, `INP`, `CLS`, `FCP` or `TTFB`, `value` in ms (CLS unitless), `rating`, `nav`),
@@ -1068,9 +1069,11 @@ A scheduled agent (about every 3 hours) reviews pending requests through `/api/a
   compile shaders and build the environment for every one. Measured on 30 hovers of the old shop
   tiles: dropped frames went from 18–23% to 7%, and main-thread blocking from 3.1–4.7 s to
   0.7–1.0 s. Give any new view that comes and goes with hovers or scrolling the same attribute.
-  `items.clip` (an MP4, GIF or photo URL, set on the admin Items tab) was the old shop tile's
-  real-world loop or photo; the Stripe-style shop (2026-12) shows product photos instead, so
-  nothing displays it now.
+  `items.clip` (an MP4, GIF or photo URL, set on the admin Items tab) is a real-world loop or photo
+  of the item. The shop's detail card shows it in place of the product photo (`clipKind` in
+  `$lib/items`): videos loop muted (with controls instead under reduced motion), GIFs play as they
+  are, and photos fill the box with faces in frame. The Mini-Magazine has a loop, and the red
+  T-shirt a photo of someone wearing it.
 - **Link previews** (Slack, iMessage, X): `web/src/app.html` holds the site's share tags between
   `<!-- share -->` markers, using `web/static/og-7c1fe922.jpg` (1200x630 static JPEG of the
   Mini-Magazine cover, "we are teenagers around the world who make cool things": the item's

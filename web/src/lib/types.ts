@@ -31,7 +31,7 @@ export type Item = {
 	model: string; // a 3D model (GLB URL) of something that isn't printed, like the plushie
 	allow_backorder: boolean; // requests can take more than the warehouse has; they ship once the restock arrives
 	use_up_first?: number | null; // an older item to give out first in a fallback chain ($lib/fallback)
-	clip: string; // looping video, GIF or photo of the real thing, shown on its shop tile; '' = none
+	clip: string; // looping video, GIF or photo of the real thing, shown in the shop's detail card; '' = none
 };
 
 export type Variant = { label: string; sku: string; weight_oz?: number | null }; // weight_oz: one unit of this size; null = the item's

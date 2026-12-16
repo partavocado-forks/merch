@@ -33,6 +33,14 @@ export function itemIdFromParam(param: string): number | null {
 
 export const thumbnail = (item: Item): string => item.images[0] ?? item.pages[0] ?? '';
 
+/** How the detail card shows an item's clip: a looping video, a GIF as it is (it animates itself), or a still photo. */
+export function clipKind(url: string): 'video' | 'gif' | 'photo' | '' {
+	const ext = /\.(\w+)$/.exec(url.split(/[?#]/)[0])?.[1].toLowerCase();
+	if (!url) return '';
+	if (ext === 'gif') return 'gif';
+	return ext && ['jpg', 'jpeg', 'png', 'webp', 'avif'].includes(ext) ? 'photo' : 'video';
+}
+
 /** Booklets with page images open in 3D and flip through. */
 export const isBooklet = (item: Item) => item.binding !== '' && item.binding !== 'trifold' && item.pages.length >= 2;
 

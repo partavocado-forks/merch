@@ -13,7 +13,7 @@
 	import { lineCosts, lockedItems, orderSummary, priceText, stepQuantity } from '$lib/shop';
 	import { feeTooltip, galleryRows, roughFee } from '$lib/gallery';
 	import { clearDraft, readDraft, resumeAddress, resumeStep, saveDraft, VERIFY_EMAIL_URL, verifyEmailProps } from '$lib/draft';
-	import { itemPath, thumbnail } from '$lib/items';
+	import { clipKind, itemPath, thumbnail } from '$lib/items';
 	import { blankClassroom, forGroups, needsReason, printing, PURPOSES, STAFF_NEEDS } from '$lib/purpose';
 	import PrintRequest from '$lib/PrintRequest.svelte';
 	import { sectionize, tileFact } from '$lib/sections';
@@ -163,6 +163,7 @@
 	const haul = $derived(resolved.lines.map((l) => ({ item: l.item, quantity: l.quantity, size: l.size })));
 	// Phones get the purpose menu under the heading and a checkout bar along the bottom.
 	const narrow = new MediaQuery('max-width: 47.5rem');
+	const still = new MediaQuery('prefers-reduced-motion: reduce');
 
 	// The shop, then one checkout page (/#request). Checkout is a history entry, so Back returns to the shop.
 	const checkout = $derived(!!page.state.checkout);
@@ -195,7 +196,7 @@
 		detail = item.id;
 		menu = '';
 		size = item.variants.find((v) => sizes[item.id]?.[v.sku])?.sku ?? item.variants[Math.min(1, item.variants.length - 1)]?.sku ?? '';
-		track('item_detail', { item_id: item.id, from });
+		track('item_detail', { item_id: item.id, from, ...(item.clip && { clip: clipKind(item.clip) }) });
 	}
 	// "Change who it's for" on a locked item: close the card and open the menu.
 	function unlock() {
@@ -583,11 +584,23 @@
 	{@const q = item.variants.length ? (sizes[item.id]?.[size] ?? 0) : (cart[item.id] ?? 0)}
 	{@const off = catalog && item.variants.length ? disabledSizes(item, catalog.items, catalog.stock, purpose) : new Set<string>()}
 	{@const isOut = !item.variants.length && soldOut(item, catalog?.stock)}
+	{@const clip = clipKind(item.clip)}
 	<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 	<div class="ov" onclick={(e) => e.target === e.currentTarget && (detail = null)}>
 		<div class="dcard" role="dialog" aria-modal="true" aria-label={item.name} data-item={item.id}>
 			<button type="button" class="dx" aria-label="Close" onclick={() => (detail = null)}>{@render icon('m3 3 6 6M9 3 3 9')}</button>
-			<div class="dimg" class:sticker={item.packs === 'sticker'}>{#if thumbnail(item)}<img {...thumb(thumbnail(item), DETAIL)} alt="" />{/if}</div>
+			<!-- The item's clip, a real-world loop or photo, when it has one; else its product photo. -->
+			<div class="dimg" class:sticker={!clip && item.packs === 'sticker'} class:clip data-track={clip ? 'detail_clip' : undefined}>
+				{#if clip === 'video'}
+					<video src={item.clip} muted loop playsinline autoplay={!still.current} controls={still.current} preload="metadata"></video>
+				{:else if clip === 'gif'}
+					<img src={item.clip} alt="" />
+				{:else if clip === 'photo'}
+					<img {...thumb(item.clip, { w: 400 })} alt="" />
+				{:else if thumbnail(item)}
+					<img {...thumb(thumbnail(item), DETAIL)} alt="" />
+				{/if}
+			</div>
 			<div class="dbody">
 				<div>
 					<h2 class="dn">{item.name}</h2>
@@ -943,6 +956,8 @@
 	/* Out of flow, so a tall picture fits the box instead of stretching it. */
 	.dimg img { position: absolute; inset: 9%; width: 82%; height: 82%; object-fit: contain; mix-blend-mode: multiply; }
 	.dimg.sticker img { mix-blend-mode: normal; }
+	/* Clips are photos and loops of the real thing: fill the box, with people's faces in frame. */
+	.dimg.clip :is(img, video) { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 25%; mix-blend-mode: normal; }
 	.dbody { display: grid; gap: 0.9rem; align-content: start; padding: 1.5rem; }
 	.dn { font-size: 1.25rem; padding-right: 2rem; }
 	.ds { font-size: 0.85rem; }
