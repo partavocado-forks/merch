@@ -32,9 +32,9 @@ describe('submitBlockers', () => {
 
 describe('blockerMessage', () => {
 	it('says what to do, using the cart or quote problem itself when there is one', () => {
-		expect(blockerMessage('understood', [], '')).toMatch(/I understand/);
+		expect(blockerMessage('understood', [], '')).toBe('Check “I’ll only ask for what I’ll actually hand out, put up or wear.” to send this request.');
 		expect(blockerMessage('customs', [], '')).toMatch(/customs/);
-		expect(blockerMessage('sticker_regroup', [], '')).toMatch(/Stickers/);
+		expect(blockerMessage('sticker_regroup', [], '')).toBe('Check “I understand.” under the sticker note in your order summary to send this request.');
 		expect(blockerMessage('cart_problem', ['Pick a size for T-shirt.'], '')).toBe('Pick a size for T-shirt.');
 		expect(blockerMessage('quote_error', [], 'Over 3 lb.')).toBe('Over 3 lb.');
 	});

@@ -266,7 +266,7 @@
 	// A typed amount (for big orders), rounded to the nearest one the item allows, saying why.
 	function typeAmount(item: Item, n: number) {
 		const q = nearestQuantity(item, n);
-		rounded = q && q !== Math.floor(n) ? { id: item.id, text: `Rounded to ${q}. ${quantityProblem(item, Math.floor(n))}` } : null;
+		rounded = q && q !== Math.floor(n) ? { id: item.id, text: n > item.max_per_request ? `Up to ${item.max_per_request} per request.` : `Rounded to ${q}. ${quantityProblem(item, Math.floor(n))}` } : null;
 		setAmount(item, q);
 	}
 	// One more (or one more multiple) of a size, or one fewer; the item's limit counts every size, and out-of-stock sizes only go down.
@@ -282,7 +282,7 @@
 	function typeSize(item: Item, sku: string, n: number) {
 		setSize(item, sku, n);
 		const got = bag.sizes[item.id]?.[sku] ?? 0;
-		rounded = got && got !== Math.floor(n) ? { id: item.id, text: `Rounded to ${got}.${stepOf(item) > 1 ? ` These come in multiples of ${stepOf(item)}.` : ` At most ${item.max_per_request} per request.`}` } : null;
+		rounded = got && got !== Math.floor(n) ? { id: item.id, text: got < Math.floor(n) - stepOf(item) || stepOf(item) === 1 ? `Up to ${item.max_per_request} per request, all sizes together.` : `Rounded to ${got}. These come in multiples of ${stepOf(item)}.` } : null;
 	}
 
 	// The form as they left it to verify their email. Back signed in, US requests send themselves;
@@ -442,7 +442,7 @@
 			{#if open && !narrow.current}{@render purposeMenu('bar')}{/if}
 			{#if session.me?.roles.admin}<a class="acct" href="/admin">Admin</a>{/if}
 			{#if signedIn}
-				<a class="acct" href="/requests" data-track="my-requests"><span class="av" data-private>{(session.me?.user?.name || session.me?.user?.email || '?')[0].toUpperCase()}</span>{narrow.current ? 'Requests' : 'My requests'}</a>
+				<a class="acct" href="/requests" data-track="my-requests"><span class="av" data-private>{(session.me?.user?.name || session.me?.user?.email || '?')[0].toUpperCase()}</span>My requests</a>
 			{:else if session.loaded}
 				<a class="acct out" href="/auth/login" data-sveltekit-reload>Sign in</a>
 			{/if}
@@ -456,7 +456,7 @@
 				<h1>Want to spread <a href="https://hackclub.com" target="_blank" rel="noreferrer">Hack Club</a> in your community or classroom?</h1>
 				<p class="lead">Get some awesome hand-designed swag made by Hack Clubbers!</p>
 				<p>Free shipping in the US.{#if fee > 0}{' '}Globally you cover the postage, usually <span class="fee" title={feeTooltip}>{roughFee(summary?.international.fee_cents || fee)}</span>.{/if}</p>
-				<p>Shipped next day Mon–Fri. {summaryText(summary) || '2–5 day delivery in the US. 2–4 weeks globally.'}</p>
+				<p>We review every request, usually within 6–10 hours, and ship Mon–Fri. {summaryText(summary) || '2–5 day delivery in the US. 2–4 weeks globally.'}</p>
 			</div>
 
 			{#if rows && rows[0].length}
@@ -512,7 +512,7 @@
 							<h3 id="group-{section.key}">{title}</h3>
 							{#if section.blurb}<p class="blurb">{section.blurb}</p>{/if}
 							{#if section.key === 'stickers' && forGroups(purpose)}
-								<p class="blurb">For classrooms, clubs and events: pick a few favorite designs in packs of 50. They're much easier for our team to ship than a few each of many designs.</p>
+								<p class="blurb">For classrooms, clubs and events: pick a few favorite designs and get packs of 50 of each. Packs are much easier for our team to ship than 3 or 10 each of many designs.</p>
 							{/if}
 							<div class="grid">
 								{#each tiles as { item } (item.id)}{@render product(item, false)}{/each}
@@ -523,7 +523,7 @@
 					{/each}
 					{#if locked.length}
 						<section class="group" aria-labelledby="group-locked">
-							<h3 id="group-locked">For clubs, events, classrooms and HQ</h3>
+							<h3 id="group-locked">For clubs, events and classrooms</h3>
 							<p class="blurb">Pick who it's for to add these.</p>
 							<div class="grid">
 								{#each allLocked ? locked : locked.slice(0, LOCKED_PREVIEW) as item (item.id)}{@render product(item, true)}{/each}
@@ -573,10 +573,10 @@
 	<div class="p" class:locked={isLocked} class:picked={q > 0} data-item={item.id}>
 		<button type="button" class="im" class:sticker={item.packs === 'sticker'} aria-label="{item.name} details" onclick={() => openDetail(item, 'grid')}>
 			{#if thumbnail(item)}<img {...thumb(thumbnail(item), CARD_THUMB)} alt="" loading="lazy" />{/if}
-			{#if isLocked}<span class="tag">{@render icon('M3.5 5.5V4a2.5 2.5 0 0 1 5 0v1.5M2.5 5.5h7v5h-7z', 11)} Groups</span>{/if}
+			{#if isLocked}<span class="tag">{@render icon('M3.5 5.5V4a2.5 2.5 0 0 1 5 0v1.5M2.5 5.5h7v5h-7z', 11)} Clubs & events</span>{/if}
 		</button>
 		<button type="button" class="n" onclick={() => openDetail(item, 'grid')}>{item.name}</button>
-		<span class="s">{isLocked ? 'For clubs, events & classrooms' : tileFact(item)}{#if sizesSummary(item, sizes)}{' · '}<b>{sizesSummary(item, sizes)}</b>{/if}</span>
+		<span class="s">{isLocked ? 'For clubs, events and classrooms' : tileFact(item)}{#if sizesSummary(item, sizes)}{' · '}<b>{sizesSummary(item, sizes)}</b>{/if}</span>
 		{#if priority}<span class="s">{priority}</span>{/if}
 		{#if breakdown}<span class="s ink" data-track="fallback_breakdown">{breakdown}</span>{/if}
 		{#if bo}<span class="s warn" data-track="backorder">{bo}</span>{/if}
@@ -629,7 +629,7 @@
 				<div>
 					<h2 class="dn">{item.name}</h2>
 					<div class="ds">{tileFact(item)}</div>
-					{#if each}<div class="dp">{each} <span>each</span></div><div class="ds">Free to you. Paid for by Hack Club.</div>{/if}
+					{#if each}<div class="dp">{each} <span>each</span></div><div class="ds">{intl ? 'Free to you, plus postage. Paid for by Hack Club.' : 'Free to you. Paid for by Hack Club.'}</div>{/if}
 				</div>
 				{#if item.description}<p class="dd">{item.description}</p>{/if}
 				{#if isLocked}
@@ -825,7 +825,7 @@
 				</div>
 
 				<div class="submit" tabindex="-1" bind:this={submitNote}>
-					{#if nudge && !regroupOK}<p class="error"><a href="#sticker-note">Check “I understand.” under the sticker note</a> to send this request.</p>{/if}
+					{#if nudge && !regroupOK}<p class="error"><a href="#sticker-note">Check “I understand.” under the sticker note</a> in your order summary to send this request.</p>{/if}
 					{#each problems as p}<p class="error">{p}</p>{/each}
 					{#if quoteError}<p class="error">{quoteError}</p>{/if}
 					{#if blockedText}<p class="error" role="alert">{blockedText}</p>{/if}

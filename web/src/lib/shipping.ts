@@ -69,7 +69,7 @@ export function spanText([lo, hi]: [number, number]): string {
 	return lo === hi ? `${hi} business day${hi === 1 ? '' : 's'}` : `${lo}–${hi} business days`;
 }
 
-// The shop intro's delivery line, after "Shipped next day Mon–Fri.": time in
+// The shop intro's delivery line, after "…and ship Mon–Fri.": time in
 // the mail (business days), or '' without history.
 export function summaryText(s: ShippingSummary | null): string {
 	if (!s?.us.arrive_by || !s.international.arrive_by) return '';
