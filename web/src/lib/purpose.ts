@@ -1,8 +1,8 @@
 import type { Classroom, Item, Purpose } from './types';
 
 const REASON =
-	"In 2-3 sentences, how will you use it? Please include specifics (including estimated # of people you're getting swag for) and links. If you're requesting multiple t-shirts, please include the names of the people they're for.\n\n" +
-	'This will be reviewed before we send your shipment, usually with 6-10 hour turnaround. More detail helps us approve more requests. We may adjust quantities up or down based on what you put here. (For events people often don\'t request enough stickers, for example)';
+	"In 2–3 sentences, how will you use it? Please include specifics (including estimated # of people you're getting swag for) and links. If you're requesting multiple T-shirts, please include the names of the people they're for.\n\n" +
+	'This will be reviewed before we send your shipment, usually within 6–10 hours. More detail helps us approve more requests. We may adjust quantities up or down based on what you put here. (For events people often don\'t request enough stickers, for example)';
 
 /** What a request is for. The request form asks this first, like the old Fillout forms. Mirrors swag.Purposes.
  * Clubs and events say how they'll use it (reason, with an example); personal requests don't.
