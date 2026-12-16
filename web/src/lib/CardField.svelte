@@ -69,7 +69,7 @@
 	});
 
 	export async function check(): Promise<string | null> {
-		if (!elements) return loadError || 'The card form is still loading.';
+		if (!elements) return loadError || 'The card form is still loading. Try again in a moment.';
 		const { error } = await elements.submit();
 		return error ? error.message || 'Check your card details.' : null;
 	}
@@ -83,7 +83,7 @@
 	}
 
 	export async function confirm(clientSecret: string, returnUrl: string) {
-		if (!stripe || !elements) return { error: { message: 'The card form is still loading.' } };
+		if (!stripe || !elements) return { error: { message: 'The card form is still loading. Try again in a moment.' } };
 		return stripe.confirmPayment({
 			elements,
 			clientSecret,

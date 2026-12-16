@@ -1,20 +1,20 @@
 import type { Classroom, Item, Purpose } from './types';
 
 const REASON =
-	"In 2–3 sentences, how will you use it? Please include specifics (including estimated # of people you're getting swag for) and links. If you're requesting multiple T-shirts, please include the names of the people they're for.\n\n" +
-	'This will be reviewed before we send your shipment, usually within 6–10 hours. More detail helps us approve more requests. We may adjust quantities up or down based on what you put here. (For events people often don\'t request enough stickers, for example)';
+	"In 2–3 sentences, how will you use it? Include how many people it's for and any links. If you want several T-shirts, list who they're for.\n\n" +
+	"We review every request before it ships, usually within 6–10 hours. More detail helps us approve it, and we may send more or less than you asked (events often ask for too few stickers).";
 
 /** What a request is for. The request form asks this first, like the old Fillout forms. Mirrors swag.Purposes.
  * Clubs and events say how they'll use it (reason, with an example); personal requests don't.
  * A `beside` option sits on the right of the one before it, on one row (staff, the rare pick, next to clubs). */
 export const PURPOSES: { value: Purpose; label: string; short: string; reason: string; example: string; beside?: boolean }[] = [
-	{ value: 'personal', label: 'To share with friends (or at school, etc)', short: 'Personal', reason: '', example: '' },
+	{ value: 'personal', label: 'To share with friends or at school', short: 'Personal', reason: '', example: '' },
 	{
 		value: 'event', label: "I'm running a hackathon or exhibiting at an event", short: 'Event',
 		reason: REASON,
 		example: 'e.g. Running https://example-hacks.dev on Nov 8, about 120 hackers expected.'
 	},
-	{ value: 'teacher', label: "I'm a teacher", short: 'Teacher', reason: 'How will you use these materials to introduce your students to Hack Club? Please do not include student names or personal details.', example: 'e.g. Sharing mini-magazines during our high school coding class and putting up a poster with ways to get involved.' },
+	{ value: 'teacher', label: "I'm a teacher", short: 'Teacher', reason: 'How will you use these to introduce your students to Hack Club? Leave out student names and personal details.', example: 'e.g. Sharing mini-magazines during our high school coding class and putting up a poster with ways to get involved.' },
 	{
 		value: 'club', label: 'I run a Hack Club', short: 'Hack Club',
 		reason: REASON,
@@ -66,8 +66,8 @@ export const purposeLabel = (p: string): string => PURPOSES.find((x) => x.value 
 export type StaffNeed = 'swag' | 'print';
 
 export const STAFF_NEEDS: { value: StaffNeed; label: string }[] = [
-	{ value: 'swag', label: 'I want to request swag' },
-	{ value: 'print', label: 'I want to get postcards / posters made' }
+	{ value: 'swag', label: 'Request swag' },
+	{ value: 'print', label: 'Print postcards or posters' }
 ];
 
 /** Reads a saved staff choice; requesting swag unless they picked printing. */

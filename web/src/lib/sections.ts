@@ -138,8 +138,9 @@ export function tileFact(item: Item): string {
 	else if (item.width_in && item.height_in && item.packs !== 'sticker') facts.push(`${item.width_in}×${item.height_in} in`);
 	if ((item.step ?? 1) > 1) facts.push(`in ${item.step}s`);
 	else if (item.packs === 'sticker') facts.push('3, 10 or packs of 50');
+	else if (item.packs === 'postcard') facts.push('5–25, then 50s');
 	else if (item.packs) facts.push('in fives');
 	if (item.min_per_request > 1) facts.push(`at least ${item.min_per_request}`);
-	if (item.max_per_user != null) facts.push(`limit ${item.max_per_user}`);
+	if (item.max_per_user != null) facts.push(`${item.max_per_user} per person`);
 	return facts.join(' · ');
 }

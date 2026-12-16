@@ -31,7 +31,7 @@ describe('weightMeter', () => {
 		const m = weightMeter(packing(30, 48), null)!;
 		expect(m).toMatchObject({ weightOz: 30, limitOz: 48, over: false, overOz: 0, heaviest: [] });
 		expect(m.pct).toBeCloseTo(62.5);
-		expect(m.text).toBe('1.9 lb of the 3 lb limit abroad, packed.');
+		expect(m.text).toBe('Packed weight: 1.9 lb of the 3 lb limit abroad.');
 	});
 
 	it('is nothing without a limit (the US) or a quote', () => {
@@ -47,7 +47,7 @@ describe('weightMeter', () => {
 	});
 
 	it('says "at least" when some item has no weight', () => {
-		expect(weightMeter(packing(10, 48, true), null)!.text).toBe('At least 10 oz of the 3 lb limit abroad, packed.');
+		expect(weightMeter(packing(10, 48, true), null)!.text).toBe('Packed weight: at least 10 oz of the 3 lb limit abroad.');
 	});
 
 	it('over the limit, gives the excess and the 3 heaviest lines by name', () => {
@@ -55,7 +55,7 @@ describe('weightMeter', () => {
 		expect(m).toMatchObject({ weightOz: 73.6, limitOz: 48, over: true, pct: 100 });
 		expect(m.overOz).toBeCloseTo(25.6);
 		expect(m.heaviest.map((l) => l.item_id)).toEqual([4, 2, 1]);
-		expect(m.text).toBe('4.6 lb packed: 1.6 lb over the 3 lb limit abroad. Take some out to send it.');
+		expect(m.text).toBe('4.6 lb packed, 1.6 lb over the 3 lb limit abroad. Remove some items to send it.');
 		expect(m.heaviestText).toBe('Heaviest: 5 × Magazine 2025 (3.3 lb), 20 × Welcome Postcard (4.8 oz), 1 × Hackpad Poster (1.2 oz).');
 	});
 
@@ -76,7 +76,7 @@ describe('tooHeavy', () => {
 describe('heavyNote', () => {
 	it('marks the heaviest lines in the list when over', () => {
 		const m = weightMeter(null, heavy);
-		expect(heavyNote(m, 4)).toBe('Heaviest in your box: 3.3 lb.');
+		expect(heavyNote(m, 4)).toBe('Among the heaviest in your box: 3.3 lb.');
 		expect(heavyNote(m, 3)).toBe('');
 		expect(heavyNote(weightMeter(packing(30, 48), null), 4)).toBe('');
 		expect(heavyNote(null, 4)).toBe('');
