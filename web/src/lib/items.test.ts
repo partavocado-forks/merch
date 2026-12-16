@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { byFilename, printFileText, formatUnitCost, isBooklet, itemIdFromParam, productPreview, previewKind, shipsWith, sizeStockLabel, unitCostLabel, itemPath, moveImage, previewCount, thumbnail } from './items';
+import { byFilename, clipKind, printFileText, formatUnitCost, isBooklet, itemIdFromParam, productPreview, previewKind, shipsWith, sizeStockLabel, unitCostLabel, itemPath, moveImage, previewCount, thumbnail } from './items';
 import type { Item } from './types';
 
 const poster: Item = {
@@ -31,6 +31,17 @@ describe('thumbnail', () => {
 
 	it('falls back to a booklet\'s cover', () => {
 		expect(thumbnail({ ...poster, images: [], pages: ['https://cdn.example/cover.jpg'] })).toBe('https://cdn.example/cover.jpg');
+	});
+});
+
+describe('clipKind', () => {
+	it('loops videos, lets GIFs play as they are, and shows photos still', () => {
+		expect(clipKind('https://cdn.example/flip.mp4')).toBe('video');
+		expect(clipKind('https://cdn.example/flip.webm?x=1')).toBe('video');
+		expect(clipKind('https://cdn.example/minimagazine.GIF')).toBe('gif');
+		expect(clipKind('https://cdn.example/wearing.jpg#top')).toBe('photo');
+		expect(clipKind('https://cdn.example/a.webp?width=2')).toBe('photo');
+		expect(clipKind('')).toBe('');
 	});
 });
 
