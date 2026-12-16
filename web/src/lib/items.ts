@@ -12,7 +12,6 @@ import { isSocks } from './socks';
 import type { SocksOptions } from './socks3d';
 import type { StickerOptions } from './sticker3d';
 import { PER_BAG } from './stickers';
-import { isImage } from './tile';
 import type { Item, ItemStock, PrintFile } from './types';
 
 const slugify = (s: string) =>
@@ -52,19 +51,12 @@ export type Preview3D =
 	| { socks: SocksOptions } // a knitted pair, its design painted in code
 	| { model: ModelOptions }; // a 3D model of the real thing (the plushie)
 
-/** What a shop tile shows instead of its photo; null = just the photo. */
 /** Which kind of 3D view a preview is, for performance analytics (view3d's kind). */
 export const previewKind = (p: Preview3D): string => Object.keys(p)[0];
 
-export type TilePreview =
-	| { clip: string; hover?: Preview3D } // a looping video, GIF or photo of the real thing; a still photo can give way to 3D on hover
-	| Preview3D;
-
-/**
- * The 3D view for an item: on the product page (phone = true, with any ships_with
- * extras standing beside a booklet) or alone on a shop tile (phone = false).
- */
-export function productPreview(item: Item, includes: Item[] = [], phone = true): Preview3D | null {
+/** The product page's 3D view for an item, beside a phone, with any ships_with extras standing beside a booklet. */
+export function productPreview(item: Item, includes: Item[] = []): Preview3D | null {
+	const phone = true;
 	if (item.model) {
 		return { model: { kind: 'model', url: item.model, front: thumbnail(item), widthIn: item.width_in, heightIn: item.height_in, phone } };
 	}
@@ -88,14 +80,12 @@ export function productPreview(item: Item, includes: Item[] = [], phone = true):
 		return { postcards: postcardOptions(item, phone) };
 	}
 	if (isBooklet(item)) {
-		const extras = phone
-			? shipsWith(item, includes)
-					.filter((i) => hasSize(i) && i.images.length)
-					.map((i) => ({
-						front: i.images[0], back: i.images[1], widthIn: i.width_in!, heightIn: i.height_in!,
-						thicknessIn: sheetThickness(i), finish: i.finish
-					}))
-			: [];
+		const extras = shipsWith(item, includes)
+			.filter((i) => hasSize(i) && i.images.length)
+			.map((i) => ({
+				front: i.images[0], back: i.images[1], widthIn: i.width_in!, heightIn: i.height_in!,
+				thicknessIn: sheetThickness(i), finish: i.finish
+			}));
 		return {
 			book: {
 				pages: item.pages, widthIn: item.width_in!, heightIn: item.height_in!, finish: item.finish, binding: item.binding,
@@ -119,27 +109,6 @@ export function productPreview(item: Item, includes: Item[] = [], phone = true):
 			thicknessIn: sheetThickness(item), finish: item.finish, phone
 		}
 	};
-}
-
-/**
- * A tile's preview, on its own (no phone): the item's clip if it has one, a
- * booklet's pages, a sized print's sheet, or stickers. A still photo clip shows
- * the 3D view while hovered (a shirt photographed on someone turns into the shirt).
- */
-export function tilePreview(item: Item): TilePreview | null {
-	const model = productPreview(item, [], false);
-	if (item.clip) return model && isImage(item.clip) ? { clip: item.clip, hover: model } : { clip: item.clip };
-	return model;
-}
-
-/**
- * Whether picking how many of an item also shows that amount stacked up in 3D
- * (beside its clip or flip-through): booklets, and anything measured with a clip
- * except shirts.
- */
-export function showsAmountIn3D(item: Item): boolean {
-	const preview = productPreview(item, [], false);
-	return (isBooklet(item) || !!item.clip) && !!preview && !('shirt' in preview);
 }
 
 /** Lazy-loads the matching WebGL viewer for a Preview3D descriptor. */
@@ -166,10 +135,6 @@ export function loadPreviewViewer(canvas: HTMLCanvasElement, preview: Preview3D,
 	if ('shirt' in preview) return import('./shirt3d').then((m) => m.createShirtViewer(canvas, preview.shirt, onReady));
 	return import('./paper3d').then((m) => m.createViewer(canvas, preview.sheet, onReady));
 }
-
-/** A card's front and back, shown flat side by side in the shop's hover preview; null unless it has two different sides. */
-export const cardSides = (item: Item): [string, string] | null =>
-	item.packs === 'postcard' && item.images.length >= 2 && item.images[0] !== item.images[1] ? [item.images[0], item.images[1]] : null;
 
 /** The postcard view's options for a sized postcard item, no phone (the product page adds one). */
 export const postcardOptions = (item: Item, phone = false): PostcardOptions => ({
